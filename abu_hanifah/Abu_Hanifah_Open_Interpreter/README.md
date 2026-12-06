@@ -1,0 +1,370 @@
+# Abu Hanifah Open Interpreter (Pembantu Suara Desktop Windows)
+
+Pembantu desktop suara masa nyata untuk Windows 10/11 yang menggabungkan **Open Interpreter**, **DeepSeek API**, **Gemini Live API**, **faster-whisper (STT)**, **edge-tts + pygame (TTS Bahasa Melayu Malaysia)**, **Otak Abu Hanifah (Persistent Memory)**, dan **Google Antigravity CLI (`agy`) + Playwright MCP**.
+
+> **📖 Fasa 1 — Dokumentasi Lengkap**
+> Fail ini mendokumentasikan **Fasa 1** sistem Abu Hanifah Open Interpreter: kesemua ciri yang telah siap dibina **dan** cara menggunakannya langkah demi langkah. Jika ini kali pertama anda mahu hidupkan Abu Hanifah, baca dokumen ini dari atas ke bawah.
+
+---
+
+## 1. Apa Itu Sistem Ini?
+
+Sistem ini menjadikan **Abu Hanifah** — pembantu AI peribadi anda — hidup di desktop Windows dengan **suara sebenar**:
+
+- **Dengar** arahan suara anda — panggil dengan sebut **"Abu Hanifah"** atau tekan `Space`.
+- **Jawab** dalam Bahasa Melayu Malaysia dengan suara lelaki (`Osman`) atau wanita (`Yasmin`).
+- **Fikir** menggunakan DeepSeek/Open Interpreter untuk tugasan ringan, dan hantar tugasan berat kepada **Antigravity CLI (`agy`)** akaun anda.
+- **Ingat** segala-galanya dalam **Otak Abu Hanifah** (fail Markdown + JSON) — ingatan tidak hilang walaupun komputer ditutup.
+- **Bertindak** — jalankan kod Python, buka pelayar Chrome Playwright, hidupkan sistem tempatan (monitor saham, automasi Threads), semak harga saham Bursa Malaysia, dan banyak lagi.
+
+## 2. Fasa 1 — Senarai Ciri Lengkap
+
+### 2.1 Suara & Audio (Mikrofon + TTS)
+
+| Ciri | Penerangan |
+| --- | --- |
+| **Wake-Word `"Abu Hanifah"`** | Panggil Abu Hanifah hanya dengan menyebut namanya (ejaan variasi seperti "Abu Hanifa", "Hanifah" juga dikenali). Arahan boleh terus disebut selepas nama: *"Abu Hanifah, semak ruang cakera"*. |
+| **Kekunci `Space`** | Tekan `Space` untuk terus bercakap tanpa wake-word, dan tekan `Space` sekali lagi **semasa AI bercakap** untuk mencelah (barge-in). |
+| **Voice Barge-In** | Pilihan `VOICE_BARGE_IN=true` — mencelah jawapan AI dengan suara kuat (disyorkan `false` untuk speaker laptop, `true` jika guna earphone). |
+| **Auto-Detect Senyap (VAD)** | Mikrofon berhenti merakam secara automatik apabila anda diam (≈1.15 saat senyap, maksimum 20 saat setiap rakaman, tamat 5 saat jika tiada suara langsung). |
+| **STT Dua Enjin** | `faster-whisper` (offline, bahasa `ms`, CUDA/CPU auto) dengan sandaran **Google Speech ms-MY** untuk transkripsi pantas (`STT_ENGINE=auto`). |
+| **Penapis Halusinasi Whisper** | Buang transkripsi hantu biasa ("Terima kasih kerana menonton", "Subscribe", dsb.) supaya AI tidak tersalah dengar. |
+| **TTS Bahasa Melayu Malaysia** | Suara `ms-MY-OsmanNeural` (lelaki) atau `ms-MY-YasminNeural` (wanita) melalui `edge-tts`, dimainkan secara *non-blocking* dengan `pygame` supaya AI boleh terus mendengar sambil bercakap. |
+| **Bunyi Bip Sedia** | Bunyi bip 75ms menandakan AI sudah sedia mendengar arahan anda. |
+| **Penguat Suara Adaptif** | Suara perlahan dikuatkan tanpa menguatkan bunyi bising bilik (normalisasi audio automatik). |
+
+### 2.2 Otak Abu Hanifah — Memori Kekal
+
+| Ciri | Penerangan |
+| --- | --- |
+| **Memori Kekal Merentas Sesi** | Setiap permulaan, Abu Hanifah memuat: `master-memory.md`, `identity/identity-core.md`, `relationship/user-preferences.md`, `projects/project-list.md` dan `session/current-session.md`. |
+| **Simpan Fakta Dengan Suara** | Sebut *"Ingat ni, saya suka laporan ringkas"* — fakta disimpan ke `memory_store.json` + `current-session.md` dan diingati pada sesi akan datang. |
+| **Ringkasan Sesi Automatik** | Setiap kali keluar (Ctrl+C atau arahan "keluar"), ringkasan sesi disimpan ke memori kekal. |
+| **Catatan Perbualan** | 20 pusingan perbualan terakhir direkodkan secara automatik ke `memory_store.json`. |
+| **Pelindung Rahsia** | Sebarang kunci API (`sk-...`, `AIza...`) yang tersalah masuk ke memori **dibuang secara automatik** sebelum disimpan. |
+
+### 2.3 Otak Pintar — Open Interpreter + Penghala Tugasan
+
+| Ciri | Penerangan |
+| --- | --- |
+| **Open Interpreter + DeepSeek** | Jalankan kod Python sebenar pada komputer anda menerusi arahan suara/teks. |
+| **Penghala Tugasan Pintar** | Tugasan ringan → DeepSeek (pantas, murah). Tugasan berat (baiki kod, debug, refactor, isi borang web, dsb.) → **Antigravity CLI (`agy`)** dengan kuota akaun anda. |
+| **Pelaksana Python Selamat** | Kod Python dijalankan melalui subprocess (bukan kernel Jupyter yang mudah ranap), dengan had masa 45 saat. |
+| **Semak Kuota Antigravity** | *"Baki kredit Antigravity"* — baca had kuota mingguan & 5-jam akaun `agy` anda terus. |
+| **Hantar Terus ke Antigravity** | *"Hantar ke Antigravity: baiki skrip ni"* — hantar tugasan berat ke `agy` secara eksplisit. |
+
+### 2.4 Skill Belajar Sendiri & Checkpoint
+
+| Ciri | Penerangan |
+| --- | --- |
+| **Skill Auto-Belajar** | Selepas tugasan berjaya yang bukan remeh, Abu Hanifah **menyimpan sendiri** langkah penyelesaiannya ke `abu_hanifah/skills/learned-*.md`. |
+| **Ajar Skill Secara Manual** | *"Simpan skill buat backup: 1. buka folder ini 2. salin ke pemacu D"* — rekod langkah untuk diguna semula nanti. |
+| **Senarai Skill** | *"Senarai skill"* atau *"Apa skill yang ada"* — senaraikan semua skill yang tersimpan. |
+| **Rujukan Skill Automatik** | Sebelum menjawab, Abu Hanifah mencari skill berkaitan dan menggunakannya sebagai rujukan. |
+| **Checkpoint & Rollback** | Sebelum tugasan mengubah kod (baiki/edit/padam fail), sistem menyimpan salinan fail ke `.checkpoints`. Sebut *"Rollback perubahan"* untuk pulihkan semula. |
+
+### 2.5 Kawalan Sistem Tempatan & Pelayar
+
+| Ciri | Penerangan |
+| --- | --- |
+| **Monitor & Scan Saham** | *"Hidupkan monitor saham"* → jalankan pemantau BBMTF. *"Scan saham"* → jalankan pengimbas kaunter (`scan_rolling_pure_bb.py --auto-add`). |
+| **Automasi Threads** | *"Iklan Threads variasi 2"* → siarkan iklan terus. *"Jalankan kempen Threads"* → kempen automatik setiap 1 jam. |
+| **Buka Pelayar Chrome Playwright** | *"Buka Gmail"*, *"Buka TradingView"*, *"Buka KLSE Screener"* — buka/lamakan semula profil Chrome kekal dengan CDP (port `9222` saham, `9223` Threads). |
+| **Carta Saham Bursa** | *"Buka carta Maybank"* atau *"Buka carta 1155"* — tukar nama/kod kaunter kepada URL carta KLSE yang betul (carik data Bursa secara langsung). |
+| **Baca Watchlist** | *"Baca watchlist"* — bacakan senarai saham harian anda. |
+| **Kunci Profil Dikesan** | Jika profil Chrome dikunci tetingkap lama, Abu Hanifah beritahu anda untuk tutup dulu (elak profil rosak). |
+
+### 2.6 Antaramuka & Mod Operasi
+
+| Mod | Cara Hidupkan | Penerangan |
+| --- | --- | --- |
+| **Chrome WebRTC UI** (default) | `HIDUPKAN_ABU_HANIFAH_WEB.bat` atau `main.py --web` | Buka UI suara di Google Chrome (`127.0.0.1` sahaja, token sesi). Guna enjin WebRTC Chrome (echo-cancellation + noise-suppression + auto-gain) dan Gemini Live. |
+| **Terminal Gemini Live** | `main.py --terminal` | Strim audio PCM dua hala di terminal — bercakap terus tanpa wake-word, boleh mencelah dengan suara. |
+| **Mod Klasik (Whisper + Edge-TTS)** | `main.py --classic` | Wake-word "Abu Hanifah" + kekunci `Space` (tanpa perlu Gemini). |
+| **Mod Teks** | `ABU_HANIFAH_MOD_TEKS.bat` atau `main.py --text` | Sembang teks di terminal, tanpa mikrofon. |
+| **Telegram Bot** | `HIDUPKAN_TELEGRAM_BOT.bat` | Kawal Abu Hanifah dari jauh melalui Telegram (senarai putih chat ID sahaja). |
+
+### 2.7 Keselamatan
+
+| Ciri | Penerangan |
+| --- | --- |
+| **Bahasa Melayu Malaysia Paksa** | Jawapan sentiasa dalam Bahasa Melayu Malaysia; kosa kata Indonesia ("bisa", "enggak", "gimana", dll.) diganti automatik dengan perkataan Malaysia. |
+| **Jawapan Mesra TTS** | Markdown, blok kod, dan pautan dibersihkan sebelum dibacakan supaya tidak janggal didengar. |
+| **Pengesahan Arahan Berbahaya** | Pilihan `REQUIRE_DESTRUCTIVE_CONFIRMATION=true` — minta pengesahan lisan sebelum padam fail / ubah registry / tutup proses penting. |
+| **Perlindungan Rahsia** | Kunci API dalam `.env` tidak pernah didedahkan dalam jawapan, log, atau memori. |
+| **WebRTC Server Terkunci** | Pelayan web UI hanya pada `127.0.0.1`, token sesi, HttpOnly cookie, CSP, dan semakan host/origin (anti DNS-rebinding & CSWSH). |
+| **Telegram Zero-Trust** | Bot Telegram **tolak semua** kecuali chat ID yang disenarai putihkan dalam `.env`, dengan had kadar 2 saat. |
+| **Buka Aplikasi Tidak-Menyekat** | Aplikasi GUI dibuka dengan proses tidak-menyekat supaya sesi suara tidak tergantung. |
+
+## 3. Struktur Modul (`< 250` Baris Setiap Fail)
+
+- `config.py` — Tetapan `.env`, model DeepSeek, dan System Prompt Bahasa Melayu Malaysia + keselamatan OS.
+- `persistent_memory.py` — Memori kekal membaca & menulis ke Otak Abu Hanifah (`master-memory.md`, `identity/identity-core.md`, `relationship/user-preferences.md`, `projects/project-list.md`, `session/current-session.md`) serta `memory_store.json`.
+- `audio_capture.py` — Tangkapan mikrofon auto-stop senyap (VAD), pengesan wake-word **"Abu Hanifah"**, dan kekunci `Space`.
+- `voice_io.py` — Transkripsi `faster-whisper` (CUDA/CPU) + Google ms-MY, dan suara `edge-tts` (`ms-MY-OsmanNeural`) + `pygame` secara *non-blocking*.
+- `antigravity_bridge.py` & `agy_runner.py` — Jambatan ke Antigravity CLI (`agy`) akaun anda serta pelancar selamat sistem tempatan (`Abu_Hanifah_Saham`, `Abu_Hanifah_Automatic`).
+- `agent_brain.py` — Penyelaras Open Interpreter + DeepSeek, pembersih Markdown untuk TTS, penapis bahasa Malaysia, dan pengesahan lisan sebelum arahan berbahaya.
+- `brain_helpers.py` — Pembersih teks TTS, pengawal arahan merosakkan, dan pelaksana Python subprocess yang selamat.
+- `task_router.py` — Penghala pintar: tugasan ringan ke DeepSeek, tugasan berat ke Antigravity `agy`.
+- `skill_learner.py` — Perpustakaan skill belajar sendiri (`skills/learned-*.md`).
+- `checkpoint_manager.py` — Checkpoint & rollback fail sebelum tugasan berat mengubah kod.
+- `playwright_launcher.py` & `mcp_browser_setup.py` — Pelancar Chrome Playwright profil kekal (CDP 9222/9223) + daftar `@playwright/mcp` untuk Antigravity.
+- `stock_lookup.py` — Penukar nama/kod kaunter Bursa Malaysia kepada URL carta KLSE.
+- `live_session_core.py`, `gemini_live_client.py`, & `live_audio_io.py` — Mod **Gemini Live API** (`--terminal`) dengan strim audio PCM dua hala, suara lelaki `Orus`, serta jambatan *Tool Calling* ke `agent_brain.py`, `persistent_memory.py`, dan `antigravity_bridge.py`.
+- `web_live_server.py`, `web_live_bridge.py`, & `web_ui/` — Mod **Chrome WebRTC UI** (`VOICE_MODE=gemini_web` / `--web`) pada `127.0.0.1` bertoken sesi yang menggunakan enjin WebRTC Google Chrome (`echoCancellation`, `noiseSuppression`, `autoGainControl`) + `AudioWorklet`.
+- `telegram_bridge.py` — Jambatan Telegram Bot zero-trust (senarai putih chat ID + had kadar).
+- `main.py` — Pelancar semua mod: Chrome WebRTC (`--web`), terminal Gemini Live (`--terminal`), klasik (`--classic`), mod teks (`--text`), Telegram (`--telegram` / `--with-telegram`), semakan sistem (`--check`), dan ujian suara (`--test-voice`).
+
+## 4. Prasyarat
+
+- **Windows 10/11** dengan mikrofon + pembesar suara/earphone.
+- **Python 3.11** (disyorkan) dipasang pada komputer.
+- **Kunci API DeepSeek** (wajib) — dapatkan di [platform.deepseek.com](https://platform.deepseek.com).
+- **Kunci API Gemini** (pilihan) — hanya diperlukan untuk mod suara **Gemini Live** (`gemini_web` / `gemini_live`). Tanpa kunci ini, Abu Hanifah **turun automatik** ke mod **Klasik** (Whisper + Edge-TTS) dan semua ciri lain tetap berfungsi.
+- **Antigravity CLI (`agy`)** (pilihan) — untuk tugasan berat; log masuk sekali dengan jalankan `agy` di terminal.
+- **Google Chrome** (disyorkan untuk mod WebRTC UI).
+- **Node.js + `npx`** (pilihan) — untuk Playwright MCP.
+
+## 5. Persediaan & Pemasangan
+
+1. **Salin templat dan masukkan kunci API** anda di dalam `.env`:
+   ```powershell
+   copy .env.example .env
+   notepad .env
+   ```
+   Pastikan `DEEPSEEK_API_KEY=...` diisi. Untuk mod suara Gemini, isi `GEMINI_API_KEY=...` juga.
+
+2. **Cipta *virtual environment* (`venv`) dan pasang kebergantungan** (disyorkan Python 3.11):
+   ```powershell
+   py -3.11 -m venv venv
+   .\venv\Scripts\python.exe -m pip install -r requirements.txt
+   ```
+
+3. **Semak kesihatan sistem** — `ffmpeg`, peranti audio, kunci API, dan Otak Abu Hanifah:
+   ```powershell
+   .\venv\Scripts\python.exe main.py --check
+   ```
+
+4. **Uji suara TTS Malaysia** (pilihan):
+   ```powershell
+   .\venv\Scripts\python.exe main.py --test-voice
+   ```
+
+## 6. Konfigurasi `.env` — Rujukan Penuh
+
+| Kunci | Nilai Lalai | Penerangan |
+| --- | --- | --- |
+| `DEEPSEEK_API_KEY` | *(wajib)* | Kunci API DeepSeek anda. |
+| `DEEPSEEK_API_BASE` | `https://api.deepseek.com` | URL asas API DeepSeek. |
+| `DEEPSEEK_MODEL` | `deepseek/deepseek-flash` | Model otak utama (cth: `deepseek/deepseek-chat`). |
+| `VOICE_MODE` | `gemini_web` | Mod suara lalai: `gemini_web` (Chrome WebRTC), `gemini_live` (terminal), atau `classic` (Whisper + Edge-TTS). Set `classic` jika mahu elak Gemini sepenuhnya. |
+| `GEMINI_API_KEY` | *(kosong)* | Kunci API Gemini untuk mod Live/Web. Jika **kosong**, mod Gemini dilangkau dan sistem guna mod Klasik. Jika kunci ada tetapi **kuota habis**, sistem tetap cuba Gemini — tukar ke `VOICE_MODE=classic`. |
+| `GEMINI_LIVE_MODEL` | `gemini-3.1-flash-live-preview` | Model Gemini Live. |
+| `GEMINI_LIVE_VOICE` | `Orus` | Suara lelaki Gemini: `Orus`, `Charon`, `Fenrir`, `Puck`. |
+| `TTS_VOICE` | `ms-MY-OsmanNeural` | Suara TTS Malaysia: `ms-MY-OsmanNeural` (lelaki) atau `ms-MY-YasminNeural` (wanita). |
+| `STT_ENGINE` | `whisper` | Enjin dengar: `whisper` (offline), `auto` (Google pantas + Whisper sandaran), atau `google`. |
+| `WHISPER_MODEL` | `medium` | Saiz model Whisper (`tiny` hingga `large`). |
+| `WHISPER_LANGUAGE` | `ms` | Bahasa transkripsi (Bahasa Melayu). |
+| `WHISPER_DEVICE` | `auto` | `auto` (CUDA jika ada, kalau tidak CPU) / `cuda` / `cpu`. |
+| `WHISPER_COMPUTE_TYPE` | `int8` | Jenis pengiraan Whisper. |
+| `WAKE_WORD` | `abu hanifah` | Kata kunci panggilan. |
+| `VOICE_BARGE_IN` | `false` | `true` untuk mencelah jawapan AI dengan suara (sesuai earphone; `false` untuk speaker laptop — guna `Space`). |
+| `VOICE_BARGE_IN_PEAK` | `0.015` | Paras kekuatan suara minimum untuk mencelah. |
+| `AUTO_RUN_SAFE_COMMANDS` | `true` | Jalankan terus arahan selamat tanpa tanya. |
+| `REQUIRE_DESTRUCTIVE_CONFIRMATION` | `false` | `true` untuk wajibkan pengesahan lisan sebelum arahan merosakkan (padam fail, ubah registry, dsb.). |
+| `MIC_RMS_THRESHOLD` | `0.0022` | Kepekaan pengesan suara mikrofon (naikkan jika AI tak dengar anda). |
+| `AGY_MODEL` | *(kosong)* | Model Antigravity (lalai sistem: `gemini-4-hydrogen-medium`). |
+| `AGY_TIMEOUT_SECONDS` | `180` | Had masa tugasan `agy` (30–600 saat). |
+| `TELEGRAM_BOT_TOKEN` | *(kosong)* | Token bot Telegram anda. |
+| `TELEGRAM_ALLOWED_CHAT_IDS` | *(kosong)* | Senarai chat ID dibenarkan, dipisahkan koma (cth: `123456789,987654321`). |
+
+## 7. Cara Menjalankan
+
+### 7.1 Klik Dua Kali Fail `.bat` (Paling Mudah)
+
+| Fail `.bat` | Fungsi |
+| --- | --- |
+| `HIDUPKAN_ABU_HANIFAH_WEB.bat` | Buka **Chrome WebRTC UI** (`main.py --web`) — mod suara Live paling canggih (**perlu `GEMINI_API_KEY`**). |
+| `HIDUPKAN_ABU_HANIFAH.bat` | Jalankan mod lalai mengikut `VOICE_MODE` dalam `.env` (juga Chrome WebRTC secara lalai). |
+| `ABU_HANIFAH_MOD_TEKS.bat` | Mod sembang **teks** tanpa mikrofon. |
+| `HIDUPKAN_TELEGRAM_BOT.bat` | Hidupkan **Telegram Bot** sahaja. |
+
+> Semua fail `.bat` menyemak `venv` dahulu dan memberi mesej ralat yang jelas jika belum dipasang.
+
+### 7.2 Mod Suara Penuh — Wake-Word `"Abu Hanifah"` & Kekunci `Space` (Mod Klasik)
+
+```powershell
+.\venv\Scripts\python.exe main.py --classic
+```
+
+- Sebut **"Abu Hanifah"** diikuti arahan anda: *"Abu Hanifah, semak ruang cakera"*.
+- Atau tekan **`Space`** untuk terus bercakap.
+- Tekan **`Space`** semasa AI bercakap untuk **mencelah**.
+- Sebut **"mod tidur"**, **"tunggu sebentar"**, atau **"diam"** untuk jeda sementara.
+- Sebut **"keluar"** / **"berhenti"** / **"tutup pembantu"** untuk tamat sambil menyimpan ringkasan sesi.
+- Tekan **`Ctrl+C`** untuk keluar — ringkasan sesi disimpan ke memori kekal.
+
+### 7.3 Mod Chrome WebRTC + Gemini Live (Lalai)
+
+```powershell
+.\venv\Scripts\python.exe main.py --web
+```
+
+Google Chrome akan terbuka secara automatik pada `127.0.0.1` dengan token sesi. Bercakap terus menerusi mikrofon — enjin WebRTC Chrome membatalkan gema, menekan bising, dan mengawal gandaan mikrofon secara automatik. Tekan `Ctrl+C` di tetingkap konsol untuk menutup pelayan dan menyimpan sesi.
+
+> **Penting:** Mod ini **memerlukan `GEMINI_API_KEY`**. Jika kunci tiada, `main.py --web` tidak membuka UI Chrome — ia turun ke mod Klasik di terminal.
+
+### 7.4 Mod Terminal Gemini Live
+
+```powershell
+.\venv\Scripts\python.exe main.py --terminal
+```
+
+Mod perbualan berterusan — terus bercakap tanpa wake-word, dan boleh mencelah jawapan AI dengan suara.
+
+### 7.5 Mod Teks (Tanpa Mikrofon)
+
+```powershell
+.\venv\Scripts\python.exe main.py --text
+```
+
+Taip arahan anda, Abu Hanifah menjawab dalam teks. Taip `keluar` untuk tamat.
+
+### 7.6 Telegram Bot (Kawalan Jauh)
+
+1. Dapatkan token bot daripada **@BotFather** di Telegram.
+2. Tambah ke `.env`:
+   ```
+   TELEGRAM_BOT_TOKEN=123456:ABC-DEF...
+   TELEGRAM_ALLOWED_CHAT_IDS=chat_id_anda
+   ```
+3. Hidupkan:
+   ```powershell
+   .\venv\Scripts\python.exe main.py --telegram
+   ```
+   (atau klik dua kali `HIDUPKAN_TELEGRAM_BOT.bat`). Hantar `/start` pada bot anda. Hanya chat ID yang disenarai putih dibenarkan — selainnya ditolak.
+
+### 7.7 Tanpa Kunci Gemini / Kuota Gemini Habis — Mod Klasik
+
+Mod Gemini Live (`gemini_web` & `gemini_live`) hanya laluan **audio & suara masa nyata**. Semua ciri lain — memori kekal, DeepSeek, Antigravity `agy`, skill, checkpoint, saham, Threads, Playwright, Telegram — berjalan pada laluan **DeepSeek** dan tidak menggunakan kuota Gemini.
+
+**Dua situasi berbeza:**
+
+| Situasi | Apa yang berlaku | Apa perlu buat |
+| --- | --- | --- |
+| `GEMINI_API_KEY` **kosong** | `main.py` langkau terus mod Gemini dan jalankan mod Klasik secara automatik (termasuk jika anda taip `--web`). | Tiada apa-apa — terus guna seperti biasa. |
+| Kunci ada tetapi **kuota habis / tamat** | Sistem **tidak** turun automatik; ia akan cuba sambung semula ke Gemini dan gagal berulang kali. | Tukar `VOICE_MODE=classic` dalam `.env`, **atau** jalankan `main.py --classic`. |
+
+**Mod Klasik = Whisper (STT) + Edge-TTS (TTS) + DeepSeek.** Ia percuma dari segi kuota Gemini kerana `edge-tts` menggunakan perkhidmatan suara Microsoft dan `faster-whisper` berjalan setempat pada komputer anda.
+
+```powershell
+# Paksa mod klasik sekali ini sahaja
+.\venv\Scripts\python.exe main.py --classic
+```
+
+Atau kekalkan dalam `.env` supaya semua `.bat` guna mod Klasik secara lalai:
+
+```
+VOICE_MODE=classic
+```
+
+> **Ringkasnya:** Gemini = pilihan untuk kualiti suara masa nyata. DeepSeek = wajib untuk otak. Jadi ya — bila kuota Gemini habis, Abu Hanifah masih boleh digunakan sepenuhnya, cuma tukar ke Mod Klasik dahulu.
+
+### 7.8 Mod Klasik Masih Bercakap — Otaknya DeepSeek
+
+Mod Klasik **bukan** mod teks. Ia mod suara penuh: anda bercakap, Abu Hanifah mendengar, berfikir, dan menjawab dengan suara. Cuma laluan audionya berbeza.
+
+```
+Anda sebut "Abu Hanifah, semak ruang cakera"
+        ↓
+   Mikrofon (sounddevice) + VAD auto-stop senyap
+        ↓
+   STT: faster-whisper (offline, bahasa ms)
+        ↓  teks
+   agent_brain.process_command()
+        ↓
+   DeepSeek / Open Interpreter   ← OTAK
+        ↓  teks jawapan
+   clean_text_for_tts()  (buang Markdown)
+        ↓
+   TTS: edge-tts (ms-MY-OsmanNeural) + pygame
+        ↓
+   Speaker — anda DENGAR jawapan
+```
+
+**Gemini tidak pernah menjadi otak sebenar** — dalam mana-mana mod. Peranannya hanya lapisan audio/perbualan masa nyata.
+
+| Komponen | Mod Klasik | Mod Gemini (Web/Live) |
+| --- | --- | --- |
+| **Telinga (STT)** | faster-whisper | Gemini (audio terus) |
+| **Mulut (TTS)** | edge-tts (Microsoft) | Gemini (audio terus) |
+| **Otak (fikir)** | **DeepSeek** | Gemini bercakap, tetapi **tindakan** tetap ke DeepSeek |
+| **Tindakan (kod/sistem)** | DeepSeek + `agy` | DeepSeek + `agy` (melalui tool call) |
+
+Dalam mod Gemini pun, apabila anda suruh "baiki fail ni", Gemini hanya menghantar *tool call* ke `agent_brain.py` → DeepSeek/Open Interpreter yang melakukannya. Dalam mod Klasik, DeepSeek terus menjadi otak perbualan **dan** pelaksana — satu lapisan kurang, hasil kerja sama.
+
+#### Beza yang Anda Akan Rasa
+
+| Aspek | Mod Klasik | Mod Gemini Live |
+| --- | --- | --- |
+| **Kelajuan jawab** | Lebih lambat (Whisper transkripsi dulu, baru fikir) | Hampir serta-merta |
+| **Mencelah (barge-in)** | Tekan `Space` sahaja (lalai) | Boleh potong dengan suara |
+| **Gaya perbualan** | Satu pusingan satu masa | Berterusan, macam telefon |
+| **Perlu internet** | Tidak untuk Whisper (offline); edge-tts perlu internet | Ya, wajib |
+| **Kuota** | Percuma (tiada kuota Gemini) | Guna kuota Gemini |
+| **Antaramuka** | Konsol terminal | Chrome WebRTC UI / terminal Live |
+
+> **Kesimpulan:** dalam mod Klasik anda kehilangan kelajuan masa nyata dan keupayaan mencelah dengan suara — tetapi **pendengaran, suara, dan otak DeepSeek kekal sepenuhnya**.
+
+## 8. Contoh Arahan Sebenar
+
+### 8.1 Memori & Sesi
+
+| Anda sebut / taip | Apa Abu Hanifah buat |
+| --- | --- |
+| *"Abu Hanifah, ingat ni saya suka laporan ringkas"* | Simpan fakta ke memori kekal — diingati sesi seterusnya. |
+| *"Apa yang awak ingat?"* | Bacakan ringkasan memori kekal. |
+| *"Simpan sesi"* | Tutup sesi & simpan ringkasan. |
+| *"Senarai skill"* | Senaraikan skill yang tersimpan. |
+| *"Simpan skill backup: buka folder X, salin ke pemacu D"* | Rekod langkah sebagai skill baharu. |
+| *"Rollback perubahan"* | Pulihkan fail daripada checkpoint terakhir. |
+
+### 8.2 Sistem & Saham
+
+| Anda sebut / taip | Apa Abu Hanifah buat |
+| --- | --- |
+| *"Hidupkan monitor saham"* | Jalankan pemantau saham BBMTF. |
+| *"Scan saham"* | Jalankan pengimbas kaunter. |
+| *"Baca watchlist"* | Bacakan watchlist harian anda. |
+| *"Buka carta Maybank"* | Buka carta KLSE kaunter Maybank (kod 1155) di Chrome Playwright. |
+| *"Buka Gmail"* | Buka Gmail dalam profil Chrome kekal. |
+| *"Iklan Threads variasi 2"* | Siarkan iklan Threads Variasi Dua terus. |
+| *"Jalankan kempen Threads"* | Hidupkan kempen iklan automatik setiap jam. |
+| *"Semak ruang cakera"* | Jalankan kod Python dan bacakan hasilnya. |
+
+### 8.3 Antigravity
+
+| Anda sebut / taip | Apa Abu Hanifah buat |
+| --- | --- |
+| *"Baki kredit Antigravity"* | Bacakan kuota akaun `agy` anda. |
+| *"Status Antigravity"* | Semak CLI, Playwright MCP, dan bilangan skill. |
+| *"Hantar ke Antigravity: baiki skrip ni"* | Hantar tugasan berat terus ke `agy`. |
+| *"Debug ralat dalam fail main.py"* | Tugasan berat → dihala automatik ke Antigravity (checkpoint disimpan dulu). |
+
+## 9. Penyelesaian Masalah
+
+| Masalah | Penyelesaian |
+| --- | --- |
+| `[RALAT] Persekitaran maya Python (venv) tidak dijumpai` | Jalankan langkah pemasangan Bahagian 5 dahulu. |
+| AI jawab *"Kunci API DeepSeek belum diisi"* | Isi `DEEPSEEK_API_KEY` dalam `.env`, kemudian hidupkan semula. |
+| AI tak dengar suara / rakaman kosong | Semak mikrofon lalai Windows; naikkan `MIC_RMS_THRESHOLD`; jalankan `main.py --check`. |
+| Suara TTS tiada bunyi | Semak pembesar suara; uji dengan `main.py --test-voice`; pastikan `TTS_VOICE` betul. |
+| Whisper lambat kali pertama | Biasa — model dimuat sekali sahaja. Guna `WHISPER_MODEL=small` atau `STT_ENGINE=auto` untuk lebih pantas. |
+| Amaran CUDA gagal | Sistem tukar automatik ke CPU — tiada tindakan perlu. |
+| *"Profil Chrome masih dikunci"* | Tutup tetingkap Playwright lama dahulu, kemudian ulang arahan. |
+| *"Antigravity CLI belum dijumpai"* | Pasang `agy` dan log masuk sekali dengan jalankan `agy` di terminal. |
+| *"Akaun Antigravity perlu log masuk"* | Jalankan `agy` di terminal untuk login semula. |
+| Telegram bot tidak balas | Pastikan `TELEGRAM_ALLOWED_CHAT_IDS` mengandungi chat ID anda, dan hantar `/start`. |
+| Pelayan WebRTC tidak terbuka | Tutup tetingkap lama dahulu; pelayan hanya berjalan pada `127.0.0.1`. |
+| Gemini asyik *"Menyambung semula Gemini Live..."* | Kuota/kunci Gemini bermasalah — tukar `VOICE_MODE=classic` atau jalankan `main.py --classic` (lihat Bahagian 7.7). |
+

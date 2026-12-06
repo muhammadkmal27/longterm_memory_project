@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Abu Hanifah Live — Chrome WebRTC Hibrid</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <div>
+        <h1>Abu Hanifah Live</h1>
+        <p class="subtitle">Mod Hibrid WebRTC ("Abu Hanifah" ↔ "Close Abu Hanifah") + Gemini 3.1 Live</p>
+      </div>
+      <span id="statusBadge" class="badge idle">Sedia</span>
+    </header>
+
+    <section class="controls">
+      <button id="startBtn" class="btn primary" type="button">Hidupkan Mod Hibrid WebRTC</button>
+      <button id="toggleModeBtn" class="btn standby-btn" type="button" disabled>Bangunkan Terus</button>
+      <button id="muteBtn" class="btn" type="button" disabled>Senyapkan Mic</button>
+      <button id="interruptBtn" class="btn warn" type="button" disabled>Potong Suara [Space]</button>
+      <button id="stopBtn" class="btn danger" type="button" disabled>Tamat</button>
+    </section>
+
+    <section class="meter-wrap" aria-label="Aras Mikrofon WebRTC">
+      <span class="meter-label">WebRTC Mic (AEC + NS + AGC):</span>
+      <div class="meter-track"><div id="micFill" class="meter-fill"></div></div>
+      <span id="micValue" class="meter-num">0</span>
+    </section>
+    <div id="standbyHint" class="standby-hint">Tip: Sebut "Abu Hanifah" untuk mula berbual, dan "Close Abu Hanifah" untuk kembali ke mod tidur.</div>
+
+    <section id="transcriptBox" class="transcript" aria-live="polite"></section>
+
+    <form id="textForm" class="composer">
+      <input
+        id="textInput"
+        type="text"
+        maxlength="2000"
+        autocomplete="off"
+        placeholder="Atau taip arahan terus di sini (contoh: semak monitor saham)..."
+      >
+      <button id="sendBtn" class="btn primary" type="submit" disabled>Hantar</button>
+    </form>
+  </main>
+
+  <script src="/static/chimes.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>

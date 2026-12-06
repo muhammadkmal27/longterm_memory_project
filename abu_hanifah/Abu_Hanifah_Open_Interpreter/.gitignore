@@ -1,0 +1,21 @@
+# Python virtual environments
+venv/
+.venv/
+env/
+
+# Secrets & environment
+.env
+.env.local
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Temporary audio / logs
+*.wav
+*.mp3
+*.ogg
+*.log
+logs/
+models/

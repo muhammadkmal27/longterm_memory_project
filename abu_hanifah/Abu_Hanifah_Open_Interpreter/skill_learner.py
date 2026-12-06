@@ -1,0 +1,156 @@
+"""Self-learning skill library manager for Abu Hanifah (Hermes SKILL.md auto-capture)."""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+import re
+
+from persistent_memory import sanitize_memory_text
+
+MYT = timezone(timedelta(hours=8))
+_SLUG_RE = re.compile(r"[^a-z0-9]+")
+_CORE_SKILLS = frozenset({
+    "autonomi-penuh.md",
+    "detect-mockups.md",
+    "manage-project.md",
+    "post-mortem.md",
+    "price-quotation-formats.md",
+    "safeguard-pentest.md",
+})
+_TRIVIAL_PROMPT_RE = re.compile(
+    r"^(?:hai|hello|terima\s+kasih|tq|ok|semak\s+(?:status|memori|cpu|ram|antigravity)|"
+    r"status\s+|senarai\s+skill|baki\s+(?:kredit|token|kuota)|echo\b)",
+    re.IGNORECASE,
+)
+_ERROR_REPLY_RE = re.compile(
+    r"\b(?:maaf|ralat|gagal|tidak\s+dijumpai|dibatalkan|disekat|terhenti|anda\s+pasti|tak\s+dapat|tidak\s+memulangkan)\b",
+    re.IGNORECASE,
+)
+_BRAIN_LESSON_RE = re.compile(
+    r"\b(?:lokasi|alamat|pintasan|appdata|laluan|cara\s+|lepas\s+ni|lain\s+kali|jika\s+buka|bila\s+buka|"
+    r"betulkan|baiki|cipta|bina|pasang|tukar\s+tetapan|kemas\s+kini)\b",
+    re.IGNORECASE,
+)
+_BRAIN_CONFIRM_RE = re.compile(r"\b(?:berjaya|dibuka|dicipta|disimpan|dipasang|ditukar|selesai|lokasi|aktif)\b", re.IGNORECASE)
+
+
+def list_skills(skills_dir: Path) -> list[str]:
+    """List saved Markdown skill names safely."""
+    root = Path(skills_dir)
+    if not root.is_dir():
+        return []
+    return sorted(p.stem for p in root.glob("*.md") if p.is_file())
+
+
+def load_relevant_skills(query: str, skills_dir: Path, max_chars: int = 1600) -> str:
+    """Return excerpts of matching skills in skills_dir relevant to user query."""
+    root = Path(skills_dir)
+    if not root.is_dir():
+        return ""
+    tokens = {w for w in re.findall(r"[a-z0-9]{3,}", (query or "").lower()) if w not in {"saya", "tolong", "buat", "atau", "yang", "untuk"}}
+    if not tokens:
+        return ""
+    matched: list[tuple[int, str, str]] = []
+    for path in sorted(root.glob("*.md")):
+        try:
+            body = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        hay = (path.stem + "\n" + body[:800]).lower()
+        score = sum(1 for t in tokens if t in hay)
+        if score > 0:
+            matched.append((score, path.name, sanitize_memory_text(body[:650].strip())))
+    matched.sort(key=lambda item: (-item[0], item[1]))
+    parts: list[str] = []
+    total = 0
+    for _, name, snippet in matched[:3]:
+        block = f"### Skill: {name}\n{snippet}"
+        if total + len(block) > max_chars:
+            break
+        parts.append(block)
+        total += len(block)
+    return "\n\n".join(parts)
+
+
+def load_learned_skill_summary(skills_dir: Path, max_items: int = 8, max_chars: int = 900) -> str:
+    """Return concise one-line summaries of custom/learned skills for startup & Live memory."""
+    root = Path(skills_dir)
+    if not root.is_dir():
+        return ""
+    files = [p for p in root.glob("*.md") if p.is_file() and p.name.lower() not in _CORE_SKILLS]
+    files.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+    lines: list[str] = []
+    total = 0
+    for path in files[:max_items]:
+        try:
+            raw_lines = [ln.strip().lstrip("#*- ").strip() for ln in path.read_text(encoding="utf-8", errors="replace").splitlines() if ln.strip()]
+        except OSError:
+            continue
+        snippet = sanitize_memory_text(" — ".join(raw_lines[:3]))[:180]
+        if not snippet:
+            continue
+        entry = f"- ({path.name}) {snippet}"
+        if total + len(entry) > max_chars:
+            break
+        lines.append(entry)
+        total += len(entry)
+    return "\n".join(lines)
+
+
+def should_auto_learn(prompt: str, reply: str, source: str = "agy") -> bool:
+    """Return True when a completed task contains reusable procedural or location knowledge."""
+    clean_p = " ".join((prompt or "").split())
+    clean_r = " ".join((reply or "").split())
+    if len(clean_p) < 12 or len(clean_r) < 35:
+        return False
+    if _TRIVIAL_PROMPT_RE.search(clean_p) or _ERROR_REPLY_RE.search(clean_r):
+        return False
+    if source == "agy":
+        return True
+    return bool(_BRAIN_LESSON_RE.search(clean_p) and _BRAIN_CONFIRM_RE.search(clean_r))
+
+
+def _derive_title(prompt: str) -> str:
+    words = [w for w in re.findall(r"[A-Za-z0-9_-]+", prompt or "") if w.lower() not in {"tolong", "saya", "anda", "cuba", "untuk", "yang", "dekat", "dalam"}]
+    return " ".join(words[:6]) or (prompt or "")[:50]
+
+
+def save_learned_skill(skills_dir: Path, title: str, instructions: str) -> tuple[bool, str]:
+    """Persist a learned workflow runbook as learned-<slug>.md without path traversal."""
+    root = Path(skills_dir).resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    safe_title = sanitize_memory_text(title).strip()[:100]
+    safe_body = sanitize_memory_text(instructions).strip()[:6000]
+    if not safe_title or not safe_body:
+        return False, "Tajuk atau langkah skill kosong, Tuan."
+    slug = _SLUG_RE.sub("-", safe_title.lower()).strip("-")[:45]
+    if len(slug) < 3:
+        slug = f"skill-{datetime.now(MYT).strftime('%Y%m%d%H%M')}"
+    target = (root / f"learned-{slug}.md").resolve()
+    if target.parent != root:
+        return False, "Laluan nama skill tidak dibenarkan."
+    stamp = datetime.now(MYT).isoformat(timespec="seconds")
+    content = (
+        f"# Skill Dipelajari: {safe_title}\n\n"
+        f"- **Tarikh Direkod**: `{stamp}`\n\n"
+        f"## Langkah & Rujukan\n{safe_body}\n"
+    )
+    target.write_text(content, encoding="utf-8")
+    return True, f"Baik Tuan, skill baharu telah direkodkan sebagai {target.name}."
+
+
+def maybe_auto_save_skill(skills_dir: Path, prompt: str, reply: str, source: str = "agy") -> tuple[bool, str]:
+    """Automatically save or update `skills/learned-*.md` when a non-trivial task succeeds."""
+    if not should_auto_learn(prompt, reply, source=source):
+        return False, ""
+    title = _derive_title(prompt)
+    body = (
+        f"- **Sumber Auto-Belajar**: `{source}`\n"
+        f"- **Arahan/Konteks**: {sanitize_memory_text(prompt)[:400]}\n\n"
+        f"### Hasil & Cara Berjaya\n{sanitize_memory_text(reply)[:2000]}"
+    )
+    try:
+        return save_learned_skill(skills_dir, title, body)
+    except OSError:
+        return False, ""

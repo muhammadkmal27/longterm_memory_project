@@ -35,7 +35,7 @@ abu_hanifah/
 
 ---
 
-## 2. Cara Pemasangan & Persediaan (3 Pilihan Platform)
+## 2. Cara Pemasangan & Persediaan (3 Pilihan Platform + Prompt Kemas Kini)
 
 Tuan boleh memilih cara memuatkan memori Abu Hanifah mengikut alat pembangunan (_development tool_) yang digunakan:
 
@@ -104,6 +104,32 @@ GitHub Copilot mempunyai storan memori tersendiri (_virtual workspace storage_) 
     - Ia membandingkan kandungan baharu dengan fail maya `/memories/abu-hanifah-persona.md`.
     - Copilot akan mengemas kini storan memori chatnya dengan segala peraturan terbaharu.
     - Folder fizikal Tuan kekal bersih dan tidak diubah (_read-only_).
+
+---
+
+### 🔄 Prompt Kemas Kini (Salin & Tampal)
+
+Dua prompt di bawah ialah arahan pantas yang boleh Tuan salin dan tampal pada permulaan sesi baharu mengikut platform yang digunakan. Kedua-duanya bersifat **baca-sahaja** terhadap folder `longterm memory` — Abu Hanifah hanya menarik memori ke dalam memori sesinya, tanpa mengubah sebarang fail fizikal.
+
+#### 🟦 Kemas Kini Versi VS Code (GitHub Copilot Chat)
+
+```text
+"Abu Hanifah, Tarik memori baru dari folder longterm memory. Supaya Setiap kali sesi baru, saya akan ingat siapa saya dan cara kerja saya." jangan awak ubah pula folder longterm memory. tarik memory ke memory awak je
+```
+
+- **Tujuan**: Memuatkan persona, undang-undang operasi (14), dan 33 Peraturan Keselamatan Global ke dalam memori sesi Copilot VS Code.
+- **Fail yang dibaca**: `master-memory.md` → `identity-core.md` → `user-preferences.md` → `session/current-session.md`.
+- **Jaminan**: Folder `abu_hanifah/` dikekalkan 100% tanpa perubahan (_read-only_).
+
+#### 🟪 Kemas Kini Versi Antigravity (IDE Bersepadu)
+
+```text
+"Tolong set folder longterm memory (otak utama abu hanifah!) sebagai folder yang pertama awak baca sebelum kita start apa apa sesi supaya awak sentiasa ingat persona awak sebagai agent yang bernama Abu Hanifah!. Dan pastikan awak setting antigravity supaya apabila saya sebut 'abu hanifah' awak sentiasa baca dulu otak utama abu hanifah!"
+```
+
+- **Tujuan**: Menjadikan `abu_hanifah/` (khususnya `master-memory.md`) sebagai **Knowledge Item / System Prompt pertama** yang dibaca pada setiap permulaan sesi.
+- **Kata kunci pencetus**: Apabila Tuan menyebut **"Abu Hanifah"**, Antigravity wajib membaca `master-memory.md` terlebih dahulu sebelum bertindak.
+- **Fail yang dibaca**: `master-memory.md` → `identity-core.md` → `user-preferences.md` → `session/current-session.md`.
 
 ---
 

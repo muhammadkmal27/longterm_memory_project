@@ -1,0 +1,155 @@
+{
+  "0217_Mid BB Monthly": {
+    "code": "0217",
+    "symbol": "PWRWELL",
+    "level": "Mid BB Monthly",
+    "first_price": 0.689,
+    "first_triggered_at": "2026-11-26 09:00:00",
+    "status": "TOUCHED_TARGET",
+    "note": ""
+  },
+  "0339_Mid BB Monthly": {
+    "code": "0339",
+    "symbol": "CBHB",
+    "level": "Mid BB Monthly",
+    "first_price": 0.539,
+    "first_triggered_at": "2026-11-26 09:00:00",
+    "status": "TOUCHED_TARGET",
+    "note": ""
+  },
+  "0339_Lower BB Weekly": {
+    "code": "0339",
+    "symbol": "CBHB",
+    "level": "Lower BB Weekly",
+    "first_price": 0.499,
+    "first_triggered_at": "2026-11-26 09:00:00",
+    "status": "TOUCHED_TARGET",
+    "note": ""
+  },
+  "0292_Mid BB Monthly": {
+    "code": "0292",
+    "symbol": "JTGROUP",
+    "level": "Mid BB Monthly",
+    "first_price": 0.658,
+    "first_triggered_at": "2026-11-26 09:00:00",
+    "status": "TOUCHED_TARGET",
+    "note": ""
+  },
+  "0267_Lower BB Weekly": {
+    "code": "0267",
+    "symbol": "ECA",
+    "level": "Lower BB Weekly",
+    "first_price": 0.261,
+    "first_triggered_at": "2026-11-27 09:00:00",
+    "status": "TOUCHED_TARGET",
+    "note": ""
+  },
+  "0251_Mid BB Monthly": {
+    "code": "0251",
+    "symbol": "SFPTECH",
+    "level": "Mid BB Monthly",
+    "first_price": 0.199,
+    "first_triggered_at": "2026-11-26 09:00:00",
+    "status": "TOUCHED_TARGET",
+    "note": ""
+  },
+  "6742_Lower BB Weekly": {
+    "code": "6742",
+    "symbol": "YTLPOWR",
+    "level": "Lower BB Weekly",
+    "first_price": 3.617,
+    "first_triggered_at": "2026-11-26 09:00:00",
+    "status": "TOUCHED_TARGET",
+    "note": ""
+  },
+  "5340_Mid BB Monthly": {
+    "code": "5340",
+    "symbol": "UMSINT",
+    "level": "Mid BB Monthly",
+    "first_price": 5.791,
+    "first_triggered_at": "2026-11-27 09:00:00",
+    "status": "TOUCHED_TARGET",
+    "note": ""
+  },
+  "0208_Mid BB Monthly": {
+    "code": "0208",
+    "symbol": "GREATEC",
+    "level": "Mid BB Monthly",
+    "first_price": 2.082,
+    "first_triggered_at": "2026-11-25 09:00:00",
+    "status": "TOUCHED_TARGET",
+    "note": ""
+  },
+  "0167_Mid BB Monthly": {
+    "code": "0167",
+    "symbol": "MCLEAN",
+    "level": "Mid BB Monthly",
+    "first_price": 0.529,
+    "first_triggered_at": "2026-11-26 09:00:00",
+    "status": "TOUCHED_TARGET",
+    "note": ""
+  },
+  "9334_Lower BB Weekly": {
+    "code": "9334",
+    "symbol": "KESM",
+    "level": "Lower BB Weekly",
+    "first_price": 3.597,
+    "first_triggered_at": "2026-11-27 09:00:00",
+    "status": "TOUCHED_TARGET",
+    "note": ""
+  },
+  "0223_Mid BB Weekly": {
+    "code": "0223",
+    "symbol": "SAMAIDEN",
+    "level": "Mid BB Weekly",
+    "first_price": 2.252,
+    "first_triggered_at": "2026-11-27 09:00:00",
+    "status": "TOUCHED_TARGET",
+    "note": ""
+  },
+  "0392_Lower BB Weekly": {
+    "code": "0392",
+    "symbol": "KEEMING",
+    "level": "Lower BB Weekly",
+    "first_price": 1.747,
+    "first_triggered_at": "2026-11-27 09:00:00",
+    "status": "TOUCHED_TARGET",
+    "note": ""
+  },
+  "4197_Mid BB Monthly": {
+    "code": "4197",
+    "symbol": "SIME",
+    "level": "Mid BB Monthly",
+    "first_price": 2.014,
+    "first_triggered_at": "2026-11-30 09:00:00",
+    "status": "TOUCHED_TARGET",
+    "note": ""
+  },
+  "7106_Mid BB Weekly": {
+    "code": "7106",
+    "symbol": "SUPERMX",
+    "level": "Mid BB Weekly",
+    "first_price": 0.378,
+    "first_triggered_at": "2026-11-30 09:00:00",
+    "status": "TOUCHED_TARGET",
+    "note": ""
+  },
+  "5084_Lower BB Monthly": {
+    "code": "5084",
+    "symbol": "IBRACO",
+    "level": "Lower BB Monthly",
+    "first_price": 0.905,
+    "first_triggered_at": "2026-12-02 15:08:45",
+    "status": "TRIGGERED",
+    "note": ""
+  },
+  "5126_Lower BB Weekly": {
+    "code": "5126",
+    "symbol": "SOP",
+    "level": "Lower BB Weekly",
+    "first_price": 4.65,
+    "first_triggered_at": "2026-12-03 16:19:28",
+    "status": "TRIGGERED",
+    "note": ""
+  }
+}

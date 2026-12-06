@@ -140,6 +140,10 @@ def post_to_threads(post_text: str, image_paths: list = None, headless: bool = F
             except Exception:
                 pass
             time.sleep(2)
+            for _ in range(12):
+                if not page.locator('text="Loading..."').first.is_visible():
+                    break
+                time.sleep(1)
 
             # Check authentication
             if not is_user_logged_in(page):
@@ -149,41 +153,33 @@ def post_to_threads(post_text: str, image_paths: list = None, headless: bool = F
                 context.close()
                 return False
 
-            print("[*] Mencari kotak 'Start a thread' / Butang Create...")
-            elem = None
-            for _ in range(15):
-                for cand in page.locator(
-                    '[aria-label="New thread"], div[role="button"][aria-label*="compose"]'
-                ).all():
-                    if cand.is_visible():
-                        elem = cand
-                        break
-                if elem:
-                    break
-                time.sleep(1)
-
-            if not elem:
-                elem = page.locator('[aria-label="New thread"]').first
+            print("[*] Mencari butang cipta hantaran...")
+            elem = page.locator('[aria-label="New thread"]').first
 
             print("[*] Mengisi kandungan ayat promosi...")
             textbox = None
-            for _ in range(4):
+            for _ in range(6):
                 try:
                     elem.click(force=True)
                 except Exception:
                     pass
                 try:
                     textbox = page.wait_for_selector(
-                        'div[role="textbox"][contenteditable="true"]', timeout=3000
+                        'div[role="textbox"][contenteditable="true"]', timeout=2500
                     )
                     if textbox:
                         break
                 except Exception:
-                    time.sleep(1)
+                    pass
+                try:
+                    page.locator('text="What\'s new?"').first.click(force=True)
+                except Exception:
+                    pass
+                time.sleep(1)
 
             if not textbox:
                 textbox = page.wait_for_selector(
-                    'div[role="textbox"][contenteditable="true"]', timeout=10000
+                    'div[role="textbox"][contenteditable="true"]', timeout=8000
                 )
             textbox.click(force=True)
             time.sleep(1)
@@ -232,8 +228,9 @@ def post_to_threads(post_text: str, image_paths: list = None, headless: bool = F
             if not dialog_closed and dialog.is_visible():
                 raise Exception("Dialog pos gagal ditutup selepas butang ditekan.")
 
-            # Settle background GraphQL mutations
-            time.sleep(10)
+            # Allow background GraphQL upload to fully settle
+            print("[*] Menunggu pemprosesan imej & mutasi GraphQL selesai...")
+            time.sleep(25)
 
             print("[+] Alhamdulillah! Post berjaya dihantar ke Threads.")
             logging.info("Successfully published new post to Threads.")

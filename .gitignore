@@ -1,8 +1,60 @@
-# Python artifacts
+# ============================================================
+# SECRETS — JANGAN SESEKALI COMMIT
+# ============================================================
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+secrets.json
+
+# ============================================================
+# Python environments & artifacts
+# ============================================================
+venv/
+.venv/
+env/
 __pycache__/
 *.py[cod]
 *$py.class
 *.log
+
+# ============================================================
+# Data peribadi / runtime (jangan kongsi)
+# ============================================================
+memory_store.json
+.checkpoints/
+bot_activity.log
+posts_history.json
+
+# ============================================================
+# Profil pelayar (mengandungi cookie & sesi log masuk!)
+# ============================================================
+browser_profile/
+tv_browser_profile/
+threads_profile/
+*_profile/
+
+# ============================================================
+# Audio, model & snapshot
+# ============================================================
+models/
+*.wav
+*.mp3
+*.ogg
+logs/
+chart_snapshots/
+scratch/
+
+# ============================================================
+# Rust build artifacts
+# ============================================================
+target/
+
+# ============================================================
+# Fail scrape / eksperimen (mengandungi kunci pihak ketiga)
+# ============================================================
+pantech.html
 
 # Temporary test screenshots
 debug_*.png

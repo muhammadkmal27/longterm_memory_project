@@ -1,0 +1,94 @@
+{
+  "account_name": "Stock Paper Trade BBMTF",
+  "currency": "MYR",
+  "initial_capital": 100000.0,
+  "equity": 99681.0,
+  "available_funds": 89889.0,
+  "realized_pnl": -271.0,
+  "unrealized_pnl": 48.0,
+  "last_synced": "2026-12-03 16:20:42",
+  "trades": [
+    {
+      "id": "20261130_103840_4197",
+      "code": "4197",
+      "ticker": "SIME",
+      "level": "Mid BB Monthly",
+      "entry_time": "2026-11-30 10:38:40",
+      "entry_price": 2.05,
+      "units": 4800,
+      "est_value_rm": 9840.0,
+      "sl_price": 1.95,
+      "tp_price": 2.26,
+      "sl_pct": 5.0,
+      "tp_pct": 10.0,
+      "rr_ratio": 2.1,
+      "account_name": "Stock Paper Trade BBMTF",
+      "status": "OPEN",
+      "note": "Pesanan Buy 4800 unit @ Market (TP RM2.26, SL RM1.95) dihantar (Stock Paper Trade BBMTF).",
+      "c1_time": "09:00",
+      "c1_lower_wick": 0.04,
+      "c1_wick_pct": 57.14
+    },
+    {
+      "id": "20261130_111101_7106",
+      "code": "7106",
+      "ticker": "SUPERMX",
+      "level": "Mid BB Weekly",
+      "entry_time": "2026-11-30 11:11:01",
+      "entry_price": 0.375,
+      "units": 27100,
+      "est_value_rm": 10162.5,
+      "sl_price": 0.35,
+      "tp_price": 0.405,
+      "sl_pct": 5.0,
+      "tp_pct": 10.0,
+      "rr_ratio": 1.75,
+      "account_name": "Stock Paper Trade BBMTF",
+      "status": "CLOSED",
+      "note": "Pesanan Buy 27100 unit @ Market (TP RM0.405, SL RM0.350) ditutup secara Manual Cut Loss @ RM0.365 (Stock Paper Trade BBMTF).",
+      "c1_time": "10:15",
+      "c1_lower_wick": 0.0,
+      "c1_wick_pct": 0.0,
+      "exit_price": 0.365,
+      "exit_reason": "Manual Cut Loss (Tiada C1 Rejection / Bukan First Trigger)",
+      "closed_at": "2026-11-30 11:34:35",
+      "pnl_rm": -271.0,
+      "pnl_pct": -2.67
+    }
+  ],
+  "pending_signals": [],
+  "evaluated_triggers": {
+    "4197_Mid BB Monthly": {
+      "code": "4197",
+      "symbol": "SIME",
+      "level": "Mid BB Monthly",
+      "status": "EXECUTED",
+      "note": "Pesanan Buy 4800 unit @ Market (TP RM2.26, SL RM1.95) dihantar (Stock Paper Trade BBMTF).",
+      "updated_at": "2026-11-30 10:38:40"
+    },
+    "7106_Mid BB Weekly": {
+      "code": "7106",
+      "symbol": "SUPERMX",
+      "level": "Mid BB Weekly",
+      "status": "NO_REJECTION",
+      "note": "Sentuhan pertama 10:15 (C=0.380, L=0.380 tiada lower shadow) + Cut Loss RM0.365 dilaksanakan.",
+      "updated_at": "2026-11-30 11:35:00"
+    },
+    "5084_Lower BB Monthly": {
+      "code": "5084",
+      "symbol": "IBRACO",
+      "level": "Lower BB Monthly",
+      "status": "NO_REJECTION",
+      "note": "Dibatalkan pada C1 15:05: Tiada lower shadow & tutup di bawah garisan BB RM0.909 (C=0.900, L=0.900)",
+      "updated_at": "2026-12-02 15:11:06"
+    },
+    "5126_Lower BB Weekly": {
+      "code": "5126",
+      "symbol": "SOP",
+      "level": "Lower BB Weekly",
+      "status": "NO_REJECTION",
+      "note": "Dibatalkan pada C1 16:15: Tiada lower shadow & tutup di bawah garisan BB RM4.663 (C=4.640, L=4.640)",
+      "updated_at": "2026-12-03 16:20:42"
+    }
+  }
+}

@@ -1,0 +1,581 @@
+{
+  "updated_at": "2026-12-02 08:51:05",
+  "items": {
+    "5084": {
+      "symbol": "IBRACO",
+      "label": "Tidak",
+      "rate10_1y": 0.0,
+      "rate10": 35.0,
+      "latest_qr_date": "2026-11-23",
+      "roe_val": 9.86
+    },
+    "8494": {
+      "symbol": "LBICAP",
+      "label": "Tidak",
+      "rate10_1y": 70.0,
+      "rate10": 65.3,
+      "latest_qr_date": "2026-11-23",
+      "roe_val": 1.29
+    },
+    "5199": {
+      "symbol": "HIBISCS",
+      "label": "Ya",
+      "rate10_1y": 66.7,
+      "rate10": 57.7,
+      "latest_qr_date": "2026-11-27",
+      "roe_val": 14.66
+    },
+    "5186": {
+      "symbol": "MHB",
+      "label": "Tidak",
+      "rate10_1y": 57.1,
+      "rate10": 42.4,
+      "latest_qr_date": "2026-11-24",
+      "roe_val": 10.21
+    },
+    "0236": {
+      "symbol": "RAMSSOL",
+      "label": "Tidak",
+      "rate10_1y": 27.3,
+      "rate10": 50.0,
+      "latest_qr_date": "2026-11-16",
+      "roe_val": 16.08
+    },
+    "4197": {
+      "symbol": "SIME",
+      "label": "Tidak",
+      "rate10_1y": 33.3,
+      "rate10": 37.5,
+      "latest_qr_date": "2026-11-26",
+      "roe_val": 9.26
+    },
+    "5126": {
+      "symbol": "SOP",
+      "label": "Tidak",
+      "rate10_1y": 33.3,
+      "rate10": 58.3,
+      "latest_qr_date": "2026-11-27",
+      "roe_val": 10.98
+    },
+    "0001": {
+      "symbol": "SCOMNET",
+      "label": "Tidak",
+      "rate10_1y": 0.0,
+      "rate10": 37.5,
+      "latest_qr_date": "2026-11-20",
+      "roe_val": 5.78
+    },
+    "5140": {
+      "symbol": "TASCO",
+      "label": "Tidak",
+      "rate10_1y": 20.0,
+      "rate10": 30.0,
+      "latest_qr_date": "2026-11-05",
+      "roe_val": 5.34
+    },
+    "7174": {
+      "symbol": "CAB",
+      "label": "Tidak",
+      "rate10_1y": 0.0,
+      "rate10": 41.4,
+      "latest_qr_date": "2026-11-27",
+      "roe_val": 10.98
+    },
+    "0268": {
+      "symbol": "L&PBHD",
+      "label": "Tidak",
+      "rate10_1y": 100.0,
+      "rate10": 73.7,
+      "latest_qr_date": "2026-11-20",
+      "roe_val": 1.63
+    },
+    "7230": {
+      "symbol": "TOMEI",
+      "label": "Tidak",
+      "rate10_1y": 20.0,
+      "rate10": 52.9,
+      "latest_qr_date": "2026-11-25",
+      "roe_val": 17.29
+    },
+    "9172": {
+      "symbol": "FPI",
+      "label": "Tidak",
+      "rate10_1y": 40.0,
+      "rate10": 29.4,
+      "latest_qr_date": "2026-11-19",
+      "roe_val": 9.98
+    },
+    "9121": {
+      "symbol": "KPSCB",
+      "label": "Tidak",
+      "rate10_1y": 45.5,
+      "rate10": 62.1,
+      "latest_qr_date": "2026-11-26",
+      "roe_val": -1.4
+    },
+    "3867": {
+      "symbol": "MPI",
+      "label": "Tidak",
+      "rate10_1y": 20.0,
+      "rate10": 33.3,
+      "latest_qr_date": "",
+      "roe_val": 0.0
+    },
+    "5216": {
+      "symbol": "DATASONIC",
+      "label": "Tidak",
+      "rate10_1y": 87.5,
+      "rate10": 63.0,
+      "latest_qr_date": "2026-11-26",
+      "roe_val": -29.88
+    },
+    "0311": {
+      "symbol": "GOHUB",
+      "label": "Tidak",
+      "rate10_1y": 50.0,
+      "rate10": 30.8,
+      "latest_qr_date": "2026-11-24",
+      "roe_val": 8.57
+    },
+    "5147": {
+      "symbol": "SAMCHEM",
+      "label": "Tidak",
+      "rate10_1y": 33.3,
+      "rate10": 33.3,
+      "latest_qr_date": "2026-11-13",
+      "roe_val": 18.95
+    },
+    "0293": {
+      "symbol": "KJTS",
+      "label": "Ya",
+      "rate10_1y": 60.0,
+      "rate10": 60.0,
+      "latest_qr_date": "2026-11-25",
+      "roe_val": 16.52
+    },
+    "5325": {
+      "symbol": "WELLCHIP",
+      "label": "Tidak",
+      "rate10_1y": 22.2,
+      "rate10": 38.5,
+      "latest_qr_date": "2026-11-23",
+      "roe_val": 18.3
+    },
+    "9334": {
+      "symbol": "KESM",
+      "label": "Tidak",
+      "rate10_1y": 50.0,
+      "rate10": 22.7,
+      "latest_qr_date": "2026-11-19",
+      "roe_val": 3.15
+    },
+    "0146": {
+      "symbol": "JFTECH",
+      "label": "Tidak",
+      "rate10_1y": 50.0,
+      "rate10": 55.6,
+      "latest_qr_date": "2026-11-23",
+      "roe_val": 10.86
+    },
+    "5171": {
+      "symbol": "KIMLUN",
+      "label": "Tidak",
+      "rate10_1y": 20.0,
+      "rate10": 35.7,
+      "latest_qr_date": "2026-11-27",
+      "roe_val": 10.67
+    },
+    "0259": {
+      "symbol": "SNS",
+      "label": "Tidak",
+      "rate10_1y": 40.0,
+      "rate10": 53.8,
+      "latest_qr_date": "2026-09-29",
+      "roe_val": 9.68
+    },
+    "0172": {
+      "symbol": "OCK",
+      "label": "Tidak",
+      "rate10_1y": 0.0,
+      "rate10": 28.6,
+      "latest_qr_date": "2026-11-26",
+      "roe_val": 8.21
+    },
+    "0212": {
+      "symbol": "SDS",
+      "label": "Tidak",
+      "rate10_1y": 0.0,
+      "rate10": 26.3,
+      "latest_qr_date": "2026-11-27",
+      "roe_val": 14.5
+    },
+    "5341": {
+      "symbol": "LACMED",
+      "label": "Tidak",
+      "rate10_1y": 0.0,
+      "rate10": 0.0,
+      "latest_qr_date": "2026-11-25",
+      "roe_val": 16.91
+    },
+    "5286": {
+      "symbol": "MI",
+      "label": "Ya",
+      "rate10_1y": 60.0,
+      "rate10": 60.0,
+      "latest_qr_date": "2026-10-29",
+      "roe_val": 15.43
+    },
+    "5311": {
+      "symbol": "CEB",
+      "label": "Tidak",
+      "rate10_1y": 80.0,
+      "rate10": 53.6,
+      "latest_qr_date": "2026-11-16",
+      "roe_val": 3.07
+    },
+    "8702": {
+      "symbol": "TEXCHEM",
+      "label": "Tidak",
+      "rate10_1y": 0.0,
+      "rate10": 33.3,
+      "latest_qr_date": "2026-10-29",
+      "roe_val": 6.44
+    },
+    "4243": {
+      "symbol": "WTK",
+      "label": "Tidak",
+      "rate10_1y": 25.0,
+      "rate10": 23.8,
+      "latest_qr_date": "2026-11-26",
+      "roe_val": 12.5
+    },
+    "0099": {
+      "symbol": "SCICOM",
+      "label": "Tidak",
+      "rate10_1y": 66.7,
+      "rate10": 31.2,
+      "latest_qr_date": "2026-11-27",
+      "roe_val": 38.08
+    },
+    "7161": {
+      "symbol": "KERJAYA",
+      "label": "Ya",
+      "rate10_1y": 50.0,
+      "rate10": 56.2,
+      "latest_qr_date": "2026-11-25",
+      "roe_val": 20.57
+    },
+    "0318": {
+      "symbol": "ELRIDGE",
+      "label": "Tidak",
+      "rate10_1y": 0.0,
+      "rate10": 50.0,
+      "latest_qr_date": "2026-11-23",
+      "roe_val": 0.26
+    },
+    "0278": {
+      "symbol": "EDELTEQ",
+      "label": "Tidak",
+      "rate10_1y": 40.0,
+      "rate10": 57.9,
+      "latest_qr_date": "2026-11-24",
+      "roe_val": 17.06
+    },
+    "5112": {
+      "symbol": "THPLANT",
+      "label": "Tidak",
+      "rate10_1y": 20.0,
+      "rate10": 36.8,
+      "latest_qr_date": "2026-11-23",
+      "roe_val": 12.72
+    },
+    "5168": {
+      "symbol": "HARTA",
+      "label": "Ya",
+      "rate10_1y": 50.0,
+      "rate10": 53.3,
+      "latest_qr_date": "2026-11-12",
+      "roe_val": 3.89
+    },
+    "7773": {
+      "symbol": "EPMB",
+      "label": "Tidak",
+      "rate10_1y": 20.0,
+      "rate10": 44.8,
+      "latest_qr_date": "2026-11-26",
+      "roe_val": 4.08
+    },
+    "7233": {
+      "symbol": "DUFU",
+      "label": "Tidak",
+      "rate10_1y": 54.5,
+      "rate10": 41.7,
+      "latest_qr_date": "2026-10-27",
+      "roe_val": 11.73
+    },
+    "5000": {
+      "symbol": "HUMEIND",
+      "label": "Tidak",
+      "rate10_1y": 33.3,
+      "rate10": 31.6,
+      "latest_qr_date": "2026-11-18",
+      "roe_val": 38.32
+    },
+    "0151": {
+      "symbol": "KGB",
+      "label": "Tidak",
+      "rate10_1y": 44.4,
+      "rate10": 50.0,
+      "latest_qr_date": "2026-11-24",
+      "roe_val": 26.12
+    },
+    "5272": {
+      "symbol": "RANHILL",
+      "label": "Tidak",
+      "rate10_1y": 33.3,
+      "rate10": 60.0,
+      "latest_qr_date": "2026-11-17",
+      "roe_val": 18.29
+    },
+    "5317": {
+      "symbol": "CPETECH",
+      "label": "Tidak",
+      "rate10_1y": 50.0,
+      "rate10": 50.0,
+      "latest_qr_date": "2026-11-10",
+      "roe_val": 6.29
+    },
+    "4677": {
+      "symbol": "YTL",
+      "label": "Tidak",
+      "rate10_1y": 42.9,
+      "rate10": 37.5,
+      "latest_qr_date": "2026-11-19",
+      "roe_val": 7.8
+    },
+    "2852": {
+      "symbol": "CMSB",
+      "label": "Tidak",
+      "rate10_1y": 0.0,
+      "rate10": 42.9,
+      "latest_qr_date": "2026-11-24",
+      "roe_val": 2.2
+    },
+    "0261": {
+      "symbol": "COSMOS",
+      "label": "Tidak",
+      "rate10_1y": 62.5,
+      "rate10": 60.7,
+      "latest_qr_date": "2026-09-25",
+      "roe_val": 2.2
+    },
+    "0215": {
+      "symbol": "SLVEST",
+      "label": "Tidak",
+      "rate10_1y": 42.9,
+      "rate10": 61.1,
+      "latest_qr_date": "2026-11-17",
+      "roe_val": 11.9
+    },
+    "0375": {
+      "symbol": "THMY",
+      "label": "Ya",
+      "rate10_1y": 50.0,
+      "rate10": 50.0,
+      "latest_qr_date": "2026-11-19",
+      "roe_val": 0.27
+    },
+    "0353": {
+      "symbol": "WESTRVR",
+      "label": "Tidak",
+      "rate10_1y": 66.7,
+      "rate10": 66.7,
+      "latest_qr_date": "2026-11-17",
+      "roe_val": 13.95
+    },
+    "4405": {
+      "symbol": "TCHONG",
+      "label": "Tidak",
+      "rate10_1y": 44.4,
+      "rate10": 40.9,
+      "latest_qr_date": "2026-11-23",
+      "roe_val": -4.98
+    },
+    "0291": {
+      "symbol": "CHB",
+      "label": "Tidak",
+      "rate10_1y": 50.0,
+      "rate10": 37.5,
+      "latest_qr_date": "2026-11-25",
+      "roe_val": 23.1
+    },
+    "5073": {
+      "symbol": "NAIM",
+      "label": "Tidak",
+      "rate10_1y": 50.0,
+      "rate10": 42.9,
+      "latest_qr_date": "2026-11-26",
+      "roe_val": 2.38
+    },
+    "7247": {
+      "symbol": "SCGM",
+      "label": "Tidak",
+      "rate10_1y": 88.9,
+      "rate10": 52.6,
+      "latest_qr_date": "2026-11-16",
+      "roe_val": -1.09
+    },
+    "9822": {
+      "symbol": "SAM",
+      "label": "Ya",
+      "rate10_1y": 55.6,
+      "rate10": 53.8,
+      "latest_qr_date": "2026-11-26",
+      "roe_val": 4.1
+    },
+    "0083": {
+      "symbol": "NOTION",
+      "label": "Tidak",
+      "rate10_1y": 62.5,
+      "rate10": 50.0,
+      "latest_qr_date": "2026-11-24",
+      "roe_val": -2.39
+    },
+    "7155": {
+      "symbol": "SKPRES",
+      "label": "Tidak",
+      "rate10_1y": 50.0,
+      "rate10": 34.5,
+      "latest_qr_date": "2026-11-23",
+      "roe_val": -1.18
+    },
+    "9075": {
+      "symbol": "THETA",
+      "label": "Tidak",
+      "rate10_1y": 0.0,
+      "rate10": 56.2,
+      "latest_qr_date": "2026-11-30",
+      "roe_val": -40.94
+    },
+    "5202": {
+      "symbol": "MSM",
+      "label": "Tidak",
+      "rate10_1y": 30.0,
+      "rate10": 27.8,
+      "latest_qr_date": "2026-11-30",
+      "roe_val": -27.16
+    },
+    "5161": {
+      "symbol": "JCY",
+      "label": "Tidak",
+      "rate10_1y": 83.3,
+      "rate10": 70.6,
+      "latest_qr_date": "2026-11-26",
+      "roe_val": -7.42
+    },
+    "5184": {
+      "symbol": "CYPARK",
+      "label": "Tidak",
+      "rate10_1y": 44.4,
+      "rate10": 33.3,
+      "latest_qr_date": "2026-09-22",
+      "roe_val": -7.7
+    },
+    "0270": {
+      "symbol": "NATGATE",
+      "label": "Tidak",
+      "rate10_1y": 20.0,
+      "rate10": 25.0,
+      "latest_qr_date": "2026-11-26",
+      "roe_val": 1.37
+    },
+    "0233": {
+      "symbol": "PEKAT",
+      "label": "Ya",
+      "rate10_1y": 57.1,
+      "rate10": 64.7,
+      "latest_qr_date": "2026-11-25",
+      "roe_val": 16.58
+    },
+    "0368": {
+      "symbol": "OXB",
+      "label": "Tidak",
+      "rate10_1y": 75.0,
+      "rate10": 75.0,
+      "latest_qr_date": "2026-11-20",
+      "roe_val": 10.42
+    },
+    "5292": {
+      "symbol": "UWC",
+      "label": "Ya",
+      "rate10_1y": 85.7,
+      "rate10": 52.2,
+      "latest_qr_date": "2026-09-30",
+      "roe_val": 16.37
+    },
+    "9997": {
+      "symbol": "PENSONI",
+      "label": "Tidak",
+      "rate10_1y": 84.6,
+      "rate10": 52.3,
+      "latest_qr_date": "2026-10-27",
+      "roe_val": -1.43
+    },
+    "5306": {
+      "symbol": "FFB",
+      "label": "Tidak",
+      "rate10_1y": 33.3,
+      "rate10": 28.6,
+      "latest_qr_date": "2026-11-27",
+      "roe_val": 11.66
+    },
+    "0127": {
+      "symbol": "JHM",
+      "label": "Tidak",
+      "rate10_1y": 76.9,
+      "rate10": 48.4,
+      "latest_qr_date": "2026-11-27",
+      "roe_val": 6.08
+    },
+    "0292": {
+      "symbol": "JTGROUP",
+      "label": "Tidak",
+      "rate10_1y": 57.1,
+      "rate10": 58.3,
+      "latest_qr_date": "2026-10-28",
+      "roe_val": 19.85
+    },
+    "0338": {
+      "symbol": "KOPI",
+      "label": "Ya",
+      "rate10_1y": 57.1,
+      "rate10": 57.1,
+      "latest_qr_date": "2026-11-26",
+      "roe_val": 20.47
+    },
+    "3336": {
+      "symbol": "IJM",
+      "label": "Tidak",
+      "rate10_1y": 55.6,
+      "rate10": 45.0,
+      "latest_qr_date": "2026-11-26",
+      "roe_val": 2.09
+    },
+    "7765": {
+      "symbol": "RAPID",
+      "label": "Tidak",
+      "rate10_1y": 50.0,
+      "rate10": 36.4,
+      "latest_qr_date": "2026-11-18",
+      "roe_val": 4.64
+    },
+    "7204": {
+      "symbol": "D&O",
+      "label": "Tidak",
+      "rate10_1y": 33.3,
+      "rate10": 27.3,
+      "latest_qr_date": "2026-11-27",
+      "roe_val": -26.82
+    }
+  }
+}
