@@ -93,21 +93,39 @@ bijakenglish.imat.my
 
 ---
 
-## 📌 VARIASI 3: [Ruang Variasi Baharu Akhi]
+## 📌 VARIASI 3: Teks Asal Akhi (Hafal Ayat Demi Ayat + Seksyen Mufti Menk)
 
-* **Status:** `Sedia untuk diisi`
-* **Tema Utama:** *(Contoh: Cabaran 30 Hari Lancar Bercakap)*
-
-### 📝 Teks Asal Rujukan Utama:
+* **Status:** `Aktif & Siap Digunakan (Tiada Lampiran Imej)`
+* **Tema Utama:** Galakan tingkatkan kemahiran English menerusi konsep hafal ayat demi ayat, disokong Seksyen Video Perbualan Harian dan Seksyen Khas Majlis Ilmu Mufti Menk dengan 2 subtitle (Melayu & English).
+* **Lampiran Imej Wajib:** Tiada.
+* **Fail Template:** [`templates_v3.py`](templates_v3.py) (`teks_asal_mufti_menk_dan_hafal_ayat`)
+### 📝 Teks Asal Rujukan Utama (Pemberian Akhi):
 ```text
-(Tampal ayat iklan atau idea kasar copywriting akhi di sini)
+Nak Improve English skill korang??
+
+Try belajar pakai website saya... konsep saya buat adalah kena hafal ayat demi ayat... Mmg teori hafal ayat demi ayat ni lebih berkesan berbanding kita hafal word by word... Harga murah2 jer RM50 setahun...
+
+Ada juga Seksyen video perbualan harian dan Seksyen special iaitu majlis ilmu oleh Mufti Menk 2 subtitle melayu dan english, khas utk tambah vocarbulary...
+
+ni website nya:
+
+bijakenglish.imat.my
 ```
 
-### 💡 Poin-Poin Teras:
-1. **Poin 1:** 
-2. **Poin 2:** 
-3. **Harga / Tawaran:** 
-4. **Pautan:** `http://bijakenglish.imat.my/`
+### 💡 Poin-Poin Teras (Value Propositions):
+1. **Hook Soalan Terbuka:** *"Nak Improve English skill korang??"* — tarik perhatian terus.
+2. **Konsep Hafal Ayat Demi Ayat:** Teori hafal ayat penuh lebih berkesan berbanding hafal perkataan satu-satu.
+3. **Seksyen Video Perbualan Harian:** Latihan praktikal untuk situasi harian.
+4. **Seksyen Khas Majlis Ilmu Mufti Menk:** Video 2 subtitle (Melayu & English) untuk tambah vocabulary.
+5. **Harga & Tawaran:** RM50 untuk akses setahun.
+6. **Pautan Sasaran:** `http://bijakenglish.imat.my/`
+
+### ⚠️ Nota Format:
+- **Semua ayat asal dikekalkan 100%** (perenggan isi + penutup + pautan).
+- **Hanya HOOK (ayat pembuka) dijana semula oleh AI** setiap jam supaya Threads tidak mengesan
+  hantaran berulang sebagai spam.
+- Hook asal: *"Nak Improve English skill korang??"* — digunakan sebagai fallback jika AI gagal.
+- Had hook: 76 aksara (supaya jumlah keseluruhan kekal di bawah 480 aksara / had Threads 500).
 
 ---
 

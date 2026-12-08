@@ -4,6 +4,21 @@ Sistem automasi hantaran promosi ke **Threads** khas untuk mempromosikan **Bijak
 
 ---
 
+> ## ⚠️ NOTIS PEMILIKAN JADUAL — BACA DULU
+>
+> Folder ini dikongsi oleh **dua ejen AI**: **Antigravity** dan **Copilot DeepSeek**.
+>
+> **Jadual Windows `AbuHanifahThreadsAI` + fail `ai_copywriter.py` / `ai_campaign.py` / `MULA_KEMPEN_AI.bat` adalah MILIK COPILOT DEEPSEEK.**
+>
+> Jika anda Antigravity yang membaca fail ini:
+> - **JANGAN** jalankan `main.py --start` atau `ai_campaign.py --loop` semasa task itu aktif.
+> - **SEMAK** dahulu: `Get-ScheduledTask -TaskName "AbuHanifahThreadsAI"`
+> - Arahan penuh: 👉 **[`GEMINI.md`](GEMINI.md)**
+>
+> Kegagalan berbuat demikian akan menghasilkan **2 post setiap jam** dan boleh menyebabkan akaun Threads disekat sebagai spam.
+
+---
+
 ## ⚡ Ciri-Ciri Utama
 
 1. **Variasi Ayat Pintar (Dynamic Copywriting)**:
@@ -62,20 +77,143 @@ python main.py --start
 
 ---
 
+## ✨ Mod Baharu: Kempen AI (Ayat Baharu Setiap Jam)
+
+Variasi 1 & 2 masing-masing ada **8 pecahan template** — selepas 8 jam ayat akan berulang. Mod AI menyelesaikan masalah ini bagi **Variasi 2**: **DeepSeek menjana bahagian core iklan segar setiap jam** dengan sudut berbeza, sambil mengekalkan hook dan penutup rasmi.
+
+### Variasi Yang Tersedia
+
+| Variasi | Tema | Lampiran Imej | Sumber Ayat |
+| :--- | :--- | :--- | :--- |
+| **1** | Formula Menang Asal (hafal ayat demi ayat) | Tiada | 8 template tetap |
+| **2** | Ceramah Mufti Menk + Subtitle Interaktif | `variasi2a.png`, `variasi2b.png` | **AI jana core** (hook kekal) atau 8 template |
+| **3** | Teks Asal Akhi (hafal ayat + Seksyen Mufti Menk) | Tiada | **Hanya hook dijana AI** (badan ayat asal kekal 100%) |
+
+> **Penting:** Variasi 2 dan 3 menggunakan AI supaya Threads tidak mengesan hantaran berulang sebagai spam.
+> - **Variasi 2:** hook kekal, isi/core dijana AI.
+> - **Variasi 3:** **seluruh teks asal dikekalkan 100%**, hanya **hook (ayat pembuka)** dijana semula setiap jam.
+> - **Variasi 1:** kekal guna 8 template tetap.
+
+```powershell
+python main.py --post-now --variation 3     # pos sekali guna Variasi 3 (hook AI)
+python ai_campaign.py --variation 3         # pusingan AI Variasi 3
+```
+
+### Kenapa guna mod AI?
+
+| | Template (`--start`) | Kempen AI |
+| :--- | :--- | :--- |
+| Sumber ayat | 8 template tetap | Dijana DeepSeek setiap jam |
+| Selepas 8 jam | Berulang | Sentiasa baharu |
+| Sudut iklan | Tetap | 8 sudut rasmi Variasi 2 |
+| Perlukan AI hidup | Tidak | Tidak — proses sendiri |
+| Tahan restart PC | Tidak | **Ya** (Windows Task Scheduler) |
+| Fallback jika AI gagal | — | Template sedia ada |
+
+### Cara menjalankan
+
+**Uji tanpa pos (selamat):**
+```powershell
+python ai_campaign.py --dry-run --variation 2
+```
+
+**Pos satu kali:**
+```powershell
+python ai_campaign.py --variation 2
+```
+
+**Mod berterusan (terminal mesti terbuka):**
+```powershell
+python ai_campaign.py --loop --variation 2
+```
+
+**Klik dua kali:** `MULA_KEMPEN_AI.bat`
+
+### Berjalan di belakang tabir (tidak kacau skrin)
+
+Secara lalai Chrome berjalan **headless** — tiada tetingkap muncul langsung. Ini dikawal oleh `HEADLESS_MODE = True` dalam [`config.py`](config.py).
+
+| Keperluan | Cara |
+| :--- | :--- |
+| Chrome tak muncul (lalai) | Tiada apa-apa perlu dibuat |
+| Paksa papar Chrome untuk debugging | `python ai_campaign.py --show-browser` |
+| Tetingkap konsol pun tak muncul | Task Scheduler guna `run_hidden.vbs` |
+
+`run_hidden.vbs` menjalankan `MULA_KEMPEN_AI.bat` dengan tetingkap **tersembunyi sepenuhnya** (`sh.Run(..., 0, True)`), jadi tiada konsol berkelip setiap jam. Output pergi ke `logs/campaign_run.log`.
+
+### Jadual tahan restart (Windows Task Scheduler)
+
+Task **`AbuHanifahThreadsAI`** berjalan setiap jam, bebas daripada sebarang sesi AI:
+
+```powershell
+# Lihat status
+Get-ScheduledTask -TaskName "AbuHanifahThreadsAI"
+Get-ScheduledTaskInfo -TaskName "AbuHanifahThreadsAI"
+
+# Jalankan sekali sekarang untuk ujian
+Start-ScheduledTask -TaskName "AbuHanifahThreadsAI"
+
+# Hentikan kempen sepenuhnya
+Disable-ScheduledTask -TaskName "AbuHanifahThreadsAI"
+# atau buang terus
+Unregister-ScheduledTask -TaskName "AbuHanifahThreadsAI"
+```
+
+### Format Variasi Dikekalkan
+
+Ayat AI **tidak** bebas sepenuhnya — ia mengikut acuan rasmi setiap variasi:
+
+| Bahagian | Sumber | Boleh berubah? |
+| :--- | :--- | :--- |
+| **Hook** (ayat pertama) | AI (V3) / teks asal (V2) | ✅ V3 berubah setiap jam · ❌ V2 kekal |
+| **Badan ayat** | Teks asal pengguna (V3) / AI (V2) | ❌ V3 kekal 100% · ✅ V2 berubah |
+| **Penutup + pautan** | Teks asal (V3) / `CLOSING_CALLS` (V2) | ❌ V3 kekal · ✅ V2 4 variasi |
+| **Gambar** | `variasi2a.png`, `variasi2b.png` (V2 sahaja) | ❌ Sentiasa 2 keping |
+
+Hook yang dijana (V3) mesti berbeza daripada 5 hook terakhir. Contoh:
+
+| Jam | Hook dijana AI |
+| :--- | :--- |
+| 1 | *"Rasa macam belajar English cara biasa tak jadi? Cuba cara lain pulak."* |
+| 2 | *"Pernah tak rasa macam belajar English tapi tak tahu nak mula dari mana?"* |
+| 3 | *"English korang masih lagi tersangkut ke? Cuba cerita sikit."* |
+
+Badan ayat Variasi 3 **kekal sama sepenuhnya** — hanya hook berubah, jadi Threads melihat
+hantaran sebagai kandungan baharu, bukan spam berulang.
+
+Jika DeepSeek gagal, hook asal *"Nak Improve English skill korang??"* digunakan sebagai fallback.
+
+### Bagaimana keselamatan dijamin
+
+Setiap ayat AI disemak **sebelum** dipos (dalam [`ai_copywriter.py`](ai_copywriter.py)):
+
+- **Mesti bermula** dengan hook kekal (V2) **atau** mengandungi badan ayat asal 100% (V3)
+- Mesti ada pautan `bijakenglish.imat.my` (tiada pautan luar)
+- Mesti sebut harga `RM50`
+- Mesti ada tema variasi (contoh V3: `subtitle` / `ayat demi ayat` / `Mufti Menk` / `perbualan harian`)
+- Jumlah keseluruhan **≤ 480 aksara** (had Threads 500)
+- Tiada Markdown, tiada emoji, tiada tajuk
+- Tiada kosa kata Indonesia (`bisa`, `enggak`, `gimana`, dll.)
+- Hook V3 **tidak boleh sama** dengan 5 hook terakhir
+
+Jika gagal selepas 3 cubaan → **fallback automatik** ke template sedia ada supaya kempen tidak terhenti. Jika DeepSeek gagal juga → pusingan dilangkau, log direkod, dan cubaan seterusnya dibuat pada jam berikutnya.
+
+> ⚠️ **PENTING — Satu scheduler sahaja pada satu masa.**
+> Jangan jalankan `main.py --start` **dan** task `AbuHanifahThreadsAI` serentak. Itu akan menghasilkan 2 post setiap jam dan boleh dianggap spam oleh Threads.
+
+---
+
 ## 💬 Arahan Siap Guna (Template Prompt Harian Akhi Bersama Abu Hanifah)
 
-Akhi boleh mengawal automasi ini terus di dalam ruangan sembang Antigravity tanpa perlu buka terminal setiap kali:
+Akhi boleh mengawal automasi ini terus di dalam ruangan sembang Antigravity **atau** DeepSeek Copilot tanpa perlu buka terminal setiap kali:
 
 ### 1. Arahan Memulakan Kempen (Setiap Pagi)
-Salin dan hantar prompt ini di chat Antigravity:
-> **"Abu Hanifah, mulakan kempen iklan Threads hari ini guna Variasi 1 (setiap 1 jam)."**  
-> *(Atau: "Abu Hanifah, hari ini guna Variasi 2.")*
+> **"Abu Hanifah, mulakan kempen iklan Threads hari ini guna Variasi 2 (setiap 1 jam)."**
 
-- Rujukan variasi diambil terus daripada fail [`variasi_iklan.md`](variasi_iklan.md).
-- Abu Hanifah akan menghantar pos pusingan pertama serta-merta.
-- Teks pos akan dipaparkan di ruangan chat untuk semakan akhi.
-- Pemasa 1 jam (`schedule`) diaktifkan di latar belakang secara jimat token.
-- Setiap 1 jam, sistem akan kejutkan Abu Hanifah untuk hantar variasi ayat seterusnya dan melapor di chat.
+- **Dengan AI:** jalankan kempen AI yang menjana ayat baharu setiap jam melalui `ai_campaign.py` + Windows Task Scheduler.
+- **Tanpa AI:** jalankan `python main.py --start` menggunakan 8 template sedia ada.
+- Rujukan variasi imej diambil daripada [`variasi_iklan.md`](variasi_iklan.md).
+- Teks pos dipaparkan di ruangan chat untuk semakan akhi.
 
 ### 2. Rujukan Variasi Iklan
 Akhi boleh menambah atau mengemas kini variasi iklan pada bila-bila masa di:
@@ -98,7 +236,13 @@ Bila tiba waktu malam atau ingin berehat:
 | `python main.py --login` | Buka pelayar untuk log masuk akaun Threads kali pertama |
 | `python main.py --preview` | Papar 3 contoh variasi ayat promosi tanpa memuat naik |
 | `python main.py --post-now` | Jana dan pos 1 kandungan serta-merta |
-| `python main.py --start` | Mulakan jadual automatik setiap 1 jam |
-| `--headless` | Jalankan pelayar di latar belakang (tanpa paparan tetingkap Chrome) |
+| `python main.py --start` | Mulakan jadual automatik setiap 1 jam (template) |
+| `python ai_campaign.py --variation 2` | Pos 1 kali dengan ayat dijana DeepSeek |
+| `python ai_campaign.py --variation 3` | Pos 1 kali guna teks tetap Variasi 3 |
+| `python ai_campaign.py --dry-run` | Jana ayat AI sahaja, tanpa pos |
+| `python ai_campaign.py --loop` | Kempen AI berterusan dalam terminal |
+| `--show-browser` | Paksa paparkan Chrome (untuk debugging) |
+| `--no-fallback` | Jangan guna template jika AI gagal |
+| `--headless` | Jalankan pelayar di latar belakang (lalai) |
 | `--dry-run` | Uji simulasi tanpa menekan butang hantar di Threads sebenar |
 

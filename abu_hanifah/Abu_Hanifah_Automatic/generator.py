@@ -11,6 +11,7 @@ from typing import Dict, List, Tuple
 from config import HISTORY_FILE, TARGET_URL
 from templates_v1 import TEMPLATES_V1, VARIASI_1_IMAGES
 from templates_v2 import TEMPLATES_V2, VARIASI_2_IMAGES
+from templates_v3 import TEMPLATES_V3, VARIASI_3_IMAGES
 
 # Backward compatibility
 TEMPLATES = TEMPLATES_V1
@@ -18,6 +19,7 @@ TEMPLATES = TEMPLATES_V1
 VARIATIONS: Dict[int, Dict] = {
     1: {"name": "Formula Menang Asal", "templates": TEMPLATES_V1, "images": VARIASI_1_IMAGES},
     2: {"name": "Ceramah Mufti Menk & Subtitle", "templates": TEMPLATES_V2, "images": VARIASI_2_IMAGES},
+    3: {"name": "Teks Asal Akhi (Mufti Menk)", "templates": TEMPLATES_V3, "images": VARIASI_3_IMAGES},
 }
 
 CLOSING_CALLS: List[str] = [

@@ -199,6 +199,336 @@ class TestAgentBrainSafety(unittest.TestCase):
             mem_ctx = mm.load_memory_context()
             self.assertNotIn("Masuk Mod Standby", mem_ctx)
             self.assertIn("Semak carta NESTLE.", mem_ctx)
+
+    def test_skill_command_wins_over_playwright_launch(self) -> None:
+        """Skill phrases must save a skill file, never open the browser."""
+        phrases = [
+            "simpan skill buka klse screener",
+            "buat skill untuk buka klse screener",
+            "ajar skill cara buka KLSE screener guna playwright",
+        ]
+        for phrase in phrases:
+            self.assertIsNone(AntigravityBridge.detect_playwright_launch(phrase), phrase)
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            cfg = _make_settings(root)
+            mm = MemoryManager(cfg.memory_root, cfg.local_memory_file)
+            bridge = AntigravityBridge(cfg.memory_root, cfg.workspace_root)
+            brain = AgentBrain(cfg, mm, bridge)
+
+            with patch("antigravity_bridge.spawn_detached_process") as spawn_mock:
+                reply = brain._handle_memory_or_shortcut(
+                    "buat skill untuk buka klse screener: 1. buka chrome 2. taip url"
+                )
+            spawn_mock.assert_not_called()
+            self.assertIn("skill baharu", reply)
+
+            saved = list((cfg.memory_root / "skills").glob("learned-*.md"))
+            self.assertEqual(len(saved), 1)
+            content = saved[0].read_text(encoding="utf-8")
+            self.assertIn("buka klse screener", content.lower())
+            self.assertIn("1. buka chrome 2. taip url", content)
+
+    def test_memory_commands_write_skill_files_not_facts(self) -> None:
+        """'simpan memori' / 'ingat ni' must create persistent skill files."""
+        cases = [
+            ("simpan memori saya suka laporan ringkas", "laporan-ringkas"),
+            ("ingat ni server produksi saya di port 8080", "port-8080"),
+        ]
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            cfg = _make_settings(root)
+            mm = MemoryManager(cfg.memory_root, cfg.local_memory_file)
+            bridge = AntigravityBridge(cfg.memory_root, cfg.workspace_root)
+            brain = AgentBrain(cfg, mm, bridge)
+
+            for text, expected_slug in cases:
+                reply = brain._handle_memory_or_shortcut(text)
+                self.assertIn("skill baharu", reply, text)
+                self.assertIn(expected_slug, reply, text)
+
+            saved = sorted(p.name for p in (cfg.memory_root / "skills").glob("learned-*.md"))
+            self.assertEqual(len(saved), 2)
+            self.assertTrue(all(n.startswith("learned-") for n in saved))
+            self.assertEqual(len(mm.load_local_store().get("facts", [])), 0)
+
+    def test_skill_index_always_present_in_memory_context(self) -> None:
+        """Every skill must be visible in the context so the AI cannot forget them."""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            cfg = _make_settings(root)
+            skills = cfg.memory_root / "skills"
+            skills.mkdir(parents=True, exist_ok=True)
+            (skills / "learned-uji-satu.md").write_text(
+                "# Skill Dipelajari: Uji Satu\n\n## Langkah\n1. langkah pertama\n", encoding="utf-8"
+            )
+            (skills / "learned-uji-dua.md").write_text(
+                "# Skill Dipelajari: Uji Dua\n\n## Langkah\n2. langkah kedua\n", encoding="utf-8"
+            )
+            mm = MemoryManager(cfg.memory_root, cfg.local_memory_file)
+            ctx = mm.load_memory_context()
+
+            self.assertIn("[Indeks Skill Abu Hanifah", ctx)
+            self.assertIn("Uji Satu", ctx)
+            self.assertIn("Uji Dua", ctx)
+            self.assertIn("learned-uji-satu.md", ctx)
+
+    def test_live_tool_saves_skill_files_not_facts(self) -> None:
+        """Gemini Live 'simpan_skill' / 'simpan_memori_kekal' must write skill files."""
+        from live_session_core import _run_tool_sync
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            cfg = _make_settings(root)
+            mm = MemoryManager(cfg.memory_root, cfg.local_memory_file)
+            bridge = AntigravityBridge(cfg.memory_root, cfg.workspace_root)
+            brain = AgentBrain(cfg, mm, bridge)
+
+            r1 = _run_tool_sync("simpan_skill", {"nota": "Saya suka laporan ringkas"}, brain, mm, bridge)
+            r2 = _run_tool_sync("simpan_memori_kekal", {"nota": "Server saya di port 8080"}, brain, mm, bridge)
+
+            self.assertIn("skill baharu", r1)
+            self.assertIn("skill baharu", r2)
+            self.assertIn("Tiada isi skill", _run_tool_sync("simpan_skill", {"nota": ""}, brain, mm, bridge))
+
+            saved = sorted(p.name for p in (cfg.memory_root / "skills").glob("learned-*.md"))
+            self.assertEqual(len(saved), 2)
+            self.assertEqual(len(mm.load_local_store().get("facts", [])), 0)
+
+    def test_live_tools_declare_skill_save_tool(self) -> None:
+        """Gemini Live must be told a skill-save tool exists."""
+        from live_audio_io import build_live_tools
+
+        tools = build_live_tools()
+        names = {fc.name for tool in tools for fc in tool.function_declarations}
+        self.assertIn("simpan_skill", names)
+        self.assertIn("simpan_memori_kekal", names)
+
+    def test_finalize_turn_skill_deterministic_safety_net(self) -> None:
+        """If Gemini never calls the tool, the turn end must still save the skill."""
+        from live_session_core import detect_skill_intent, finalize_turn_skill
+
+        self.assertTrue(detect_skill_intent("Abu Hanifah simpan memori kekal saya suka ringkas"))
+        self.assertTrue(detect_skill_intent("buat skill buka klse"))
+        self.assertTrue(detect_skill_intent("ingat ni server port 8080"))
+        self.assertFalse(detect_skill_intent("buka carta maybank"))
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            cfg = _make_settings(root)
+            mm = MemoryManager(cfg.memory_root, cfg.local_memory_file)
+            bridge = AntigravityBridge(cfg.memory_root, cfg.workspace_root)
+            brain = AgentBrain(cfg, mm, bridge)
+
+            self.assertIsNone(finalize_turn_skill(brain, "buka carta maybank", False))
+            self.assertIsNone(finalize_turn_skill(brain, "simpan memori saya suka ringkas", True))
+
+            saved = finalize_turn_skill(brain, "simpan memori saya suka ringkas", False)
+            self.assertIsNotNone(saved)
+            self.assertIn("skill baharu", saved)
+            files = list((cfg.memory_root / "skills").glob("learned-*.md"))
+            self.assertEqual(len(files), 1)
+
+    def test_web_shortcut_opens_requested_site_not_default_klse(self) -> None:
+        """'buka gemini' must open Gemini in REGULAR Chrome, never KLSE/Playwright."""
+        cases = {
+            "buka gemini": "https://gemini.google.com/",
+            "buka Gemini ai": "https://gemini.google.com/",
+            "buka claude": "https://claude.ai/",
+            "buka chatgpt": "https://chatgpt.com/",
+            "buka youtube": "https://www.youtube.com/",
+        }
+        from playwright_launcher import match_plain_chrome_site
+
+        for text, expected_url in cases.items():
+            self.assertEqual(match_plain_chrome_site(text), expected_url, text)
+            self.assertIsNone(
+                AntigravityBridge.detect_playwright_launch(text),
+                f"{text} mesti guna Chrome biasa, bukan Playwright",
+            )
+
+        self.assertIsNone(match_plain_chrome_site("buka gmail"))
+        self.assertEqual(
+            AntigravityBridge.extract_playwright_url("buka klse screener"),
+            "https://www.klsescreener.com/v2/screener",
+        )
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            cfg = _make_settings(root)
+            mm = MemoryManager(cfg.memory_root, cfg.local_memory_file)
+            bridge = AntigravityBridge(cfg.memory_root, cfg.workspace_root)
+            brain = AgentBrain(cfg, mm, bridge)
+
+            with patch("agent_brain.open_in_plain_chrome") as plain_mock:
+                plain_mock.return_value = (True, "Chrome biasa dibuka")
+                brain._handle_memory_or_shortcut("buka gemini")
+            plain_mock.assert_called_once_with("https://gemini.google.com/")
+
+    def test_skill_url_overrides_hardcoded_shortcut(self) -> None:
+        """A saved skill with a URL must beat the generic shortcut (deepseek api case)."""
+        from skill_learner import find_skill_url
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            cfg = _make_settings(root)
+            skills = cfg.memory_root / "skills"
+            skills.mkdir(parents=True, exist_ok=True)
+            (skills / "learned-buka-deepseek.md").write_text(
+                "# Skill Dipelajari: Buka DeepSeek\n\n## Langkah & Rujukan\n"
+                'PowerShell Start-Process "https://chat.deepseek.com/"\n',
+                encoding="utf-8",
+            )
+            (skills / "learned-buka-deepseek-api.md").write_text(
+                "# Skill Dipelajari: Buka DeepSeek API\n\n## Langkah & Rujukan\n"
+                'PowerShell Start-Process "https://platform.deepseek.com/usage"\n',
+                encoding="utf-8",
+            )
+
+            self.assertEqual(
+                find_skill_url("buka api deepseek", skills),
+                ("https://platform.deepseek.com/usage", "Skill Dipelajari: Buka DeepSeek API"),
+            )
+            self.assertEqual(
+                find_skill_url("buka deepseek api", skills),
+                ("https://platform.deepseek.com/usage", "Skill Dipelajari: Buka DeepSeek API"),
+            )
+            self.assertEqual(
+                find_skill_url("buka deepseek", skills),
+                ("https://chat.deepseek.com/", "Skill Dipelajari: Buka DeepSeek"),
+            )
+            self.assertIsNone(find_skill_url("buka gemini", skills))
+            self.assertIsNone(find_skill_url("buka klse screener", skills))
+
+            mm = MemoryManager(cfg.memory_root, cfg.local_memory_file)
+            bridge = AntigravityBridge(cfg.memory_root, cfg.workspace_root)
+            brain = AgentBrain(cfg, mm, bridge)
+
+            with patch("agent_brain.open_in_plain_chrome") as plain_mock:
+                plain_mock.return_value = (True, "Chrome biasa")
+                brain._handle_memory_or_shortcut("buka api deepseek")
+            plain_mock.assert_called_once_with("https://platform.deepseek.com/usage")
+
+    def test_explicit_url_beats_shortcut_and_live_buka_laman(self) -> None:
+        """Gemini sometimes rewrites 'buka api deepseek' into a raw URL — honour it."""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            cfg = _make_settings(root)
+            skills = cfg.memory_root / "skills"
+            skills.mkdir(parents=True, exist_ok=True)
+            (skills / "learned-buka-deepseek.md").write_text(
+                "# Skill Dipelajari: Buka DeepSeek\n\nPowerShell Start-Process \"https://chat.deepseek.com/\"\n",
+                encoding="utf-8",
+            )
+            (skills / "learned-buka-deepseek-api.md").write_text(
+                "# Skill Dipelajari: Buka DeepSeek API\n\nPowerShell Start-Process \"https://platform.deepseek.com/usage\"\n",
+                encoding="utf-8",
+            )
+
+            mm = MemoryManager(cfg.memory_root, cfg.local_memory_file)
+            bridge = AntigravityBridge(cfg.memory_root, cfg.workspace_root)
+            brain = AgentBrain(cfg, mm, bridge)
+
+            with patch("agent_brain.open_in_plain_chrome") as plain_mock:
+                plain_mock.return_value = (True, "ok")
+                brain._handle_memory_or_shortcut(
+                    "Buka https://api.deepseek.com dalam browser Chrome"
+                )
+            plain_mock.assert_called_once_with("https://api.deepseek.com")
+
+            from live_session_core import _run_tool_sync
+
+            with patch("agent_brain.open_in_plain_chrome") as plain_mock:
+                plain_mock.return_value = (True, "ok")
+                _run_tool_sync("buka_laman", {"permintaan": "buka api deepseek"}, brain, mm, bridge)
+            plain_mock.assert_called_once_with("https://platform.deepseek.com/usage")
+
+            self.assertIn("Tiada laman dinyatakan", _run_tool_sync("buka_laman", {}, brain, mm, bridge))
+
+    def test_live_prompt_contains_skill_urls(self) -> None:
+        """Live prompt must list skill URLs so Gemini never guesses."""
+        from live_session_core import build_live_config, build_skill_url_hint
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            cfg = _make_settings(root)
+            skills = cfg.memory_root / "skills"
+            skills.mkdir(parents=True, exist_ok=True)
+            (skills / "learned-buka-deepseek-api.md").write_text(
+                "# Skill Dipelajari: Buka DeepSeek API\n\nStart-Process \"https://platform.deepseek.com/usage\"\n",
+                encoding="utf-8",
+            )
+            mm = MemoryManager(cfg.memory_root, cfg.local_memory_file)
+            hint = build_skill_url_hint(mm)
+            self.assertIn("platform.deepseek.com/usage", hint)
+
+            live_cfg = build_live_config(cfg, mm)
+            self.assertIn("URL SKILL TUAN", live_cfg.system_instruction)
+            self.assertIn("buka_laman", live_cfg.system_instruction)
+
+    def test_gmail_still_uses_persistent_playwright_profile(self) -> None:
+        """Login-sensitive sites must keep using the Playwright profile."""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            cfg = _make_settings(root)
+            mm = MemoryManager(cfg.memory_root, cfg.local_memory_file)
+            bridge = AntigravityBridge(cfg.memory_root, cfg.workspace_root)
+            brain = AgentBrain(cfg, mm, bridge)
+
+            with (
+                patch("agent_brain.open_in_plain_chrome") as plain_mock,
+                patch.object(bridge, "launch_local_system") as launch_mock,
+            ):
+                launch_mock.return_value = BridgeResult(True, "Gmail dibuka")
+                brain._handle_memory_or_shortcut("buka gmail")
+            plain_mock.assert_not_called()
+            launch_mock.assert_called_once_with(
+                "playwright_saham", target_url="https://mail.google.com/"
+            )
+
+    def test_system_prompt_orders_skill_priority(self) -> None:
+        """Prompt must forbid opening KLSE when the user did not ask for it."""
+        from config import build_system_prompt
+
+        with tempfile.TemporaryDirectory() as td:
+            cfg = _make_settings(Path(td))
+            prompt = build_system_prompt(cfg, "[Indeks Skill]\n- Buka Gemini (`learned-skill-buka-gemini.md`)")
+        self.assertIn("SKILL ABU HANIFAH", prompt)
+        self.assertIn("IKUT SKILL ITU SEPENUHNYA", prompt)
+        self.assertIn("KLSE", prompt)
+
+    def test_heavy_task_falls_back_to_deepseek_when_agy_exhausted(self) -> None:
+        """Quota/auth failures from Antigravity CLI must fall back to DeepSeek."""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            cfg = _make_settings(root)
+            mm = MemoryManager(cfg.memory_root, cfg.local_memory_file)
+            bridge = AntigravityBridge(cfg.memory_root, cfg.workspace_root)
+            bridge.send_to_antigravity = MagicMock(
+                return_value=BridgeResult(False, "Baki kuota Antigravity sudah habis", "AGY_EXIT:1")
+            )
+            fake_interp = SimpleNamespace(
+                llm=SimpleNamespace(model="", api_base="", api_key="", supports_functions=True),
+                auto_run=False,
+                custom_instructions="",
+                messages=[],
+                chat=lambda cmd, display=False, stream=False: [
+                    {"role": "assistant", "type": "message", "content": "Siap dibuat oleh DeepSeek"}
+                ],
+            )
+            brain = AgentBrain(cfg, mm, bridge, interpreter_obj=fake_interp)
+
+            result = brain.process_command("Baiki ralat dalam skrip main.py")
+            self.assertIn("DeepSeek", result)
+            bridge.send_to_antigravity.assert_called_once()
+
+            bridge.send_to_antigravity = MagicMock(
+                return_value=BridgeResult(False, "Antigravity CLI melebihi had masa 180 saat", "AGY_TIMEOUT")
+            )
+            timeout_res = brain.process_command("Baiki ralat dalam skrip main.py")
+            self.assertIn("had masa", timeout_res)
+            self.assertNotIn("DeepSeek", timeout_res)
             fake_interp = SimpleNamespace(
                 llm=SimpleNamespace(model="", api_base="", api_key="", supports_functions=True),
                 auto_run=False, custom_instructions="", messages=[], chat=MagicMock(),

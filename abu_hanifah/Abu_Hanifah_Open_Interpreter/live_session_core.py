@@ -4,6 +4,8 @@ import asyncio
 from collections.abc import Callable
 import functools
 import json
+from pathlib import Path
+import re
 import time
 from typing import Any
 from aiohttp import WSMsgType, web
@@ -16,7 +18,30 @@ from live_audio_io import build_live_tools, is_duplicate_tool_call, tool_call_ke
 from persistent_memory import MemoryManager
 
 ACK_WAIT_TEXT = "Baik Tuan, tunggu sebentar ya, saya sedang jalankan. "
-ACK_TOOLS = frozenset({"kawal_komputer_atau_sistem", "hantar_ke_antigravity"})
+ACK_TOOLS = frozenset({"kawal_komputer_atau_sistem", "hantar_ke_antigravity", "buka_laman"})
+SKILL_TOOL_NAMES = frozenset({"simpan_skill", "simpan_memori_kekal"})
+
+_SKILL_INTENT_RE = re.compile(
+    r"\b(?:simpan|rekod|ajar|buat|bina|cipta|tulis|tambah|save|add|create)\s+(?:skill|kemahiran|memori)\b"
+    r"|\b(?:ingat\s+ni|simpan\s+memori|rekod\s+memori|simpan\s+dalam\s+memori)\b",
+    re.IGNORECASE,
+)
+
+
+def detect_skill_intent(text: str) -> bool:
+    """True when the user asked to save a skill / memory."""
+    return bool(_SKILL_INTENT_RE.search(text or ""))
+
+
+def finalize_turn_skill(brain, user_text: str, tool_called: bool = False) -> str | None:
+    """Deterministic safety net: save a skill if the model never called the tool."""
+    if tool_called or not detect_skill_intent(user_text):
+        return None
+    try:
+        return brain.save_skill(user_text)
+    except Exception as exc:  # noqa: BLE001 - never break the audio loop
+        print(f"[Skill auto-save gagal]: {exc}", flush=True)
+        return None
 
 
 @functools.lru_cache(maxsize=1)
@@ -44,20 +69,66 @@ async def emit_ws_tool_ack(ws: web.WebSocketResponse, lock: asyncio.Lock) -> Non
         await ws_send_bytes(ws, lock, ack_pcm[off:off + 65536])
 
 
+def build_skill_url_hint(memory: MemoryManager, limit: int = 900) -> str:
+    """Compact 'skill -> URL' list for the Live prompt so Gemini never guesses."""
+    from skill_learner import _SKILL_URL_RE
+
+    root = getattr(memory, "memory_root", None)
+    if root is None:
+        return ""
+    root = Path(root) / "skills"
+    if not root.is_dir():
+        return ""
+    rows: list[str] = []
+    total = 0
+    for path in sorted(root.glob("*.md")):
+        try:
+            body = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        urls = _SKILL_URL_RE.findall(body)
+        if not urls:
+            continue
+        title = next((ln[2:].strip() for ln in body.splitlines() if ln.startswith("# ")), path.stem)
+        entry = f"- {title} -> {urls[0].rstrip('.,;)')}"
+        if total + len(entry) > limit:
+            break
+        rows.append(entry)
+        total += len(entry)
+    return "\n".join(rows)
+
+
 def build_live_config(
     settings: Settings, memory: MemoryManager, resume_handle: str | None = None
 ) -> types.LiveConnectConfig:
     """Build compact Gemini Live config enforcing Bahasa Melayu Malaysia & tools."""
     mem_brief = memory.build_startup_briefing()
     recent_ctx = memory.load_memory_context()[:2800]
+    skill_urls = build_skill_url_hint(memory)
     sys_prompt = (
         build_system_prompt(settings, f"{mem_brief}\n{recent_ctx}")[:5600]
+        + (
+            "\n\nURL SKILL TUAN (guna TEPAT seperti ini, jangan teka sendiri):\n" + skill_urls
+            if skill_urls else ""
+        )
         + "\n\nPERATURAN GEMINI LIVE: Tuan sedang bercakap secara langsung melalui suara. "
         "Jawab ringkas dalam Bahasa Melayu Malaysia yang natural. PERATURAN KRITIKAL TOOL: "
         "Anda TIDAK BOLEH membuka aplikasi (Brave, Chrome, Playwright, Notepad), menjalankan skrip, "
-        "atau menyemak sistem hanya dengan bercakap. JIKA Tuan meminta tugas ringan (buka browser/carta/watchlist/harga/nota/status), "
-        "panggil `kawal_komputer_atau_sistem` SEKALI sahaja. JIKA Tuan meminta tugas berat (baiki kod banyak fail, bina fitur, audit, baca/balas komen Threads, isi borang web rumit, analisa screenshot carta TradingView, atau cipta skill), panggil `hantar_ke_antigravity` SEKALI sahaja — "
+        "atau menyemak sistem hanya dengan bercakap. "
+        "JIKA Tuan berkata 'buka ...' (buka gemini, buka api deepseek, buka gmail, buka carta, buka klse), "
+        "WAJIB panggil `buka_laman` SEKALI dengan medan permintaan berisi AYAT TUAN YANG ASAL, "
+        "tanpa menulis semula, tanpa menukar kepada URL sendiri, tanpa menambah perkataan. "
+        "Contoh betul: Tuan kata 'buka api deepseek' -> panggil buka_laman({\"permintaan\": \"buka api deepseek\"}). "
+        "Contoh SALAH: menukar kepada 'buka https://api.deepseek.com' atau 'buka deepseek chat'. "
+        "JIKA Tuan meminta tugas ringan lain (status/watchlist/harga/nota), "
+        "panggil `kawal_komputer_atau_sistem` SEKALI sahaja. "
+        "JIKA Tuan berkata 'simpan memori', 'ingat ni', 'buat skill', 'simpan skill', 'ajar skill', 'rekod skill', "
+        "atau memberi apa-apa arahan yang perlu diingati selama-lamanya, WAJIB panggil `simpan_skill` SEKALI sahaja. "
+        "JIKA Tuan meminta tugas berat (baiki kod banyak fail, bina fitur, audit, baca/balas komen Threads, isi borang web rumit, analisa screenshot carta TradingView), panggil `hantar_ke_antigravity` SEKALI sahaja — "
         "JANGAN ulang panggil berturut-turut bila tool sedang/baru dijalankan, jangan ulangi ucapan 'Sama-sama', dan JANGAN mengaku 'sedang dibuka' atau mendakwa DeepSeek sedang 'membaiki kod di belakang tabir' (DeepSeek hanya berjalan bila dipanggil secara rasmi — jangan taip teks 'call:...' sebagai jawapan)! "
+        "PENTING: JANGAN SEKALI-KALI berkata 'sudah disimpan', 'dah simpan', atau 'selesai disimpan' "
+        "melainkan anda benar-benar telah memanggil `simpan_skill` dalam giliran itu. Jika belum, panggil tool dahulu, "
+        "kemudian baru beritahu hasil sebenar yang dipulangkan oleh tool. "
         "Semua tool ialah NON_BLOCKING; selepas hasil tool diterima, terus sampaikan jawapan sebenar sahaja "
         "tanpa mengulangi ayat 'tunggu sebentar'. "
         "Jika Tuan menyebut 'close abu hanifah', 'tutup abu hanifah', atau 'mod tidur', balas ringkas "
@@ -90,8 +161,20 @@ def build_live_config(
 def _run_tool_sync(name: str, args: dict, brain: AgentBrain, memory: MemoryManager, bridge: AntigravityBridge) -> str:
     if name == "kawal_komputer_atau_sistem":
         return brain.process_command(str(args.get("arahan", "")))
-    if name == "simpan_memori_kekal":
-        return memory.save_fact(str(args.get("nota", "")))
+    if name == "buka_laman":
+        # Ayat asal Tuan — supaya skill & shortcut dalam agent_brain yang tentukan URL.
+        permintaan = str(args.get("permintaan") or args.get("arahan") or "").strip()
+        if not permintaan:
+            return "Tiada laman dinyatakan, Tuan."
+        return brain.process_command(permintaan)
+    if name in {"simpan_skill", "simpan_memori_kekal"}:
+        # Nota disimpan sebagai FAIL SKILL kekal (folder skills/learned-*.md).
+        note = str(args.get("nota") or args.get("arahan") or "").strip()
+        if not note:
+            return "Tiada isi skill untuk disimpan, Tuan."
+        saved = brain.save_skill(note)
+        memory.record_turn(f"simpan skill: {note}", saved)
+        return saved
     if name == "hantar_ke_antigravity":
         return bridge.send_to_antigravity(str(args.get("arahan", ""))).message
     return f"Fungsi '{name}' tidak dikenali."

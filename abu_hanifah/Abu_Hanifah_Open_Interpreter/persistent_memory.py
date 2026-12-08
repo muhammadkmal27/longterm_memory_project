@@ -77,7 +77,14 @@ class MemoryManager:
             if fact_lines:
                 sections.append("[Memori Suara Terkini]\n" + "\n".join(fact_lines))
 
-        from skill_learner import load_learned_skill_summary
+        from skill_learner import build_skill_index, load_learned_skill_summary
+
+        # Indeks penuh didahulukan supaya AI SENTIASA tahu semua skill yang ada.
+        index = build_skill_index(self.memory_root / "skills")
+        if index:
+            sections.append(
+                "[Indeks Skill Abu Hanifah — RUJUK SEBELUM MENJAWAB]\n" + index
+            )
 
         learned = load_learned_skill_summary(self.memory_root / "skills")
         if learned:
@@ -101,10 +108,20 @@ class MemoryManager:
         return "\n\n".join(sections)
 
     def save_fact(self, note: str, category: str = "voice_note") -> str:
-        """Persist an important fact or instruction to local store and current-session.md."""
+        """Persist a note as a PERMANENT skill file (facts are only a rolling log).
+
+        Skill files live in `skills/learned-*.md` with no cap and no auto-deletion,
+        so nothing is silently lost after 50 entries.
+        """
         safe_note = sanitize_memory_text(note)
         if not safe_note:
             return "Tiada isi memori untuk disimpan, Tuan."
+
+        from skill_learner import save_learned_skill
+
+        _ok, skill_msg = save_learned_skill(
+            self.memory_root / "skills", safe_note, safe_note
+        )
 
         now = datetime.now(MYT).isoformat(timespec="seconds")
         store = self.load_local_store()
@@ -112,7 +129,7 @@ class MemoryManager:
         store["facts"] = store["facts"][-50:]
         self._save_local_store(store)
         self._append_to_current_session(f"[{now[:16]}] ({category}) {safe_note}")
-        return f"Baik Tuan, saya dah simpan ke memori kekal Abu Hanifah: {safe_note}."
+        return skill_msg if skill_msg.startswith("Baik Tuan, skill baharu") else f"Baik Tuan, saya dah simpan ke memori kekal Abu Hanifah: {safe_note}."
 
     def record_turn(self, user_text: str, assistant_reply: str) -> None:
         """Record condensed Q&A turn in local persistent store."""

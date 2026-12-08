@@ -6,6 +6,7 @@ from browser import interactive_login
 from poster import dispatch_post
 from scheduler import run_scheduler
 from generator import generate_post_content
+from config import HEADLESS_MODE
 
 
 def print_banner():
@@ -50,7 +51,7 @@ def main():
         "--variation",
         type=int,
         default=None,
-        help="Pilih nombor variasi iklan rujukan (contoh: 1 atau 2).",
+        help="Pilih nombor variasi iklan rujukan (contoh: 1, 2 atau 3).",
     )
     parser.add_argument(
         "--start",
@@ -63,6 +64,11 @@ def main():
         help="Jalankan pelayar di latar belakang tanpa memaparkan tetingkap Chrome.",
     )
     parser.add_argument(
+        "--show-browser",
+        action="store_true",
+        help="Paksa paparkan tetingkap Chrome walaupun HEADLESS_MODE aktif.",
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="Simulasikan proses penjanaan ayat tanpa menekan butang hantar di Threads.",
@@ -70,15 +76,16 @@ def main():
 
     args = parser.parse_args()
     print_banner()
+    hidden = (args.headless or HEADLESS_MODE) and not args.show_browser
 
     if args.login:
         interactive_login()
     elif args.preview:
         preview_posts(3, variation=args.variation)
     elif args.post_now:
-        dispatch_post(variation=args.variation, headless=args.headless, dry_run=args.dry_run)
+        dispatch_post(variation=args.variation, headless=hidden, dry_run=args.dry_run)
     elif args.start:
-        run_scheduler(headless=args.headless, dry_run=args.dry_run)
+        run_scheduler(headless=hidden, dry_run=args.dry_run)
     else:
         parser.print_help()
         print("\nContoh Arahan Pantas:")

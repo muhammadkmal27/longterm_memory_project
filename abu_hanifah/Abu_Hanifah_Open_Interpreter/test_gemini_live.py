@@ -76,17 +76,27 @@ class TestGeminiLiveClient(unittest.TestCase):
         names = [fd.name for fd in tools[0].function_declarations]
         self.assertEqual(
             names,
-            ["kawal_komputer_atau_sistem", "simpan_memori_kekal", "hantar_ke_antigravity"],
+            [
+                "kawal_komputer_atau_sistem",
+                "buka_laman",
+                "simpan_skill",
+                "simpan_memori_kekal",
+                "hantar_ke_antigravity",
+            ],
         )
         self.assertTrue(all(fd.behavior == types.Behavior.NON_BLOCKING for fd in tools[0].function_declarations))
 
         with tempfile.TemporaryDirectory() as td:
             cfg = _live_settings(Path(td))
-            brain = SimpleNamespace(process_command=MagicMock(return_value="Monitor aktif"))
+            brain = SimpleNamespace(
+                process_command=MagicMock(return_value="Monitor aktif"),
+                save_skill=MagicMock(return_value="Disimpan"),
+            )
             memory = SimpleNamespace(
                 build_startup_briefing=MagicMock(return_value="Memori OK"),
                 load_memory_context=MagicMock(return_value="Konteks ringkas"),
                 save_fact=MagicMock(return_value="Disimpan"),
+                record_turn=MagicMock(),
             )
             bridge = SimpleNamespace(
                 send_to_antigravity=MagicMock(return_value=SimpleNamespace(message="AG OK"))

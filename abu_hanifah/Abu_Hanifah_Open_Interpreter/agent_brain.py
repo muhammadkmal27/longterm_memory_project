@@ -19,8 +19,58 @@ from brain_helpers import (
 from checkpoint_manager import rollback_last_checkpoint
 from config import BASE_DIR, Settings, build_system_prompt
 from persistent_memory import MemoryManager
-from skill_learner import list_skills, load_relevant_skills, maybe_auto_save_skill, save_learned_skill
+from playwright_launcher import match_plain_chrome_site, open_in_plain_chrome
+from skill_learner import (
+    build_skill_index,
+    find_skill_url,
+    list_skills,
+    load_relevant_skills,
+    maybe_auto_save_skill,
+    save_learned_skill,
+)
 from task_router import classify_task_complexity
+
+_SKILL_SAVE_RE = re.compile(
+    r"\b(?:simpan|rekod|ajar|buat|bina|cipta|tulis|tambah|save|add|create)\s+(?:skill|kemahiran)\b",
+    re.IGNORECASE,
+)
+_SKILL_LIST_RE = re.compile(
+    r"\b(?:senarai|list|apa|semak)\s+(?:skill|kemahiran)\b|\bskill\s+(?:apa|yang\s+ada)\b",
+    re.IGNORECASE,
+)
+# "Simpan memori" dan "ingat ni" juga menulis fail skill kekal (bukan facts bergolek).
+# Alternatif terpanjang didahulukan supaya "kekal" tidak tertinggal dalam tajuk.
+_MEMORY_SAVE_RE = re.compile(
+    r"\b(?:simpan\s+memori\s+kekal|simpan\s+dalam\s+memori|simpan\s+memori|rekod\s+memori|ingat\s+ni)\b",
+    re.IGNORECASE,
+)
+
+# Punca Antigravity CLI tidak dapat menyiapkan tugasan berat.
+_AGY_DOWN_CODES = frozenset({"AGY_NOT_FOUND", "AGY_AUTH_REQUIRED"})
+_AGY_DOWN_HINTS = (
+    "kuota",
+    "kredit",
+    "token",
+    "quota",
+    "limit",
+    "had penggunaan",
+    "exceeded",
+    "belum dijumpai",
+    "perlu log masuk",
+)
+
+
+def _agy_unavailable(result) -> bool:
+    """True when Antigravity cannot run at all so DeepSeek should take over."""
+    if getattr(result, "ok", True):
+        return False
+    detail = str(getattr(result, "detail", "") or "")
+    if detail in _AGY_DOWN_CODES:
+        return True
+    if detail == "AGY_TIMEOUT":
+        return False
+    message = str(getattr(result, "message", "") or "").lower()
+    return any(hint in message for hint in _AGY_DOWN_HINTS)
 
 
 class AgentBrain:
@@ -75,20 +125,25 @@ class AgentBrain:
 
     def _handle_memory_or_shortcut(self, text: str) -> str | None:
         lower = text.lower().strip()
+        skills_dir = self.settings.memory_root / "skills"
 
-        if any(p in lower for p in ("ingat ni", "simpan memori", "rekod memori")):
-            note = re.sub(
-                r"^(tolong\s+)?(ingat\s+ni|simpan\s+memori|rekod\s+memori)[:,\s]*",
-                "",
-                text,
-                flags=re.IGNORECASE,
-            ).strip()
-            reply = self.memory.save_fact(note or text)
+        # "Simpan memori" / "ingat ni" menulis SKILL kekal, bukan facts bergolek
+        # (facts ada had 50 dan hanya 8 terkini dimuat semula).
+        if _MEMORY_SAVE_RE.search(lower):
+            reply = self.save_skill(text)
             self.refresh_instructions()
             return reply
 
         if any(p in lower for p in ("apa yang awak ingat", "semak memori", "status memori")):
             return self.memory.build_startup_briefing()
+
+        # Arahan skill WAJIB dibereskan sebelum pengesan pelayar, jika tidak ayat
+        # seperti "simpan skill buka KLSE screener" akan membuka Chrome.
+        if _SKILL_LIST_RE.search(lower):
+            names = list_skills(skills_dir)
+            return f"Skill sedia ada: {', '.join(names)}." if names else "Belum ada skill direkodkan."
+        if _SKILL_SAVE_RE.search(lower):
+            return self._save_skill_from_text(text, skills_dir)
 
         if any(p in lower for p in ("status antigravity", "semak sambungan antigravity", "semak antigravity cli", "connect dengan antigravity cli", "sambung dengan antigravity cli")):
             caps = self.bridge.check_capabilities()
@@ -114,6 +169,30 @@ class AgentBrain:
             ).strip()
             return self.bridge.send_to_antigravity(payload).message
 
+        # URL eksplisit dalam arahan mesti dihormati (jangan ganti dengan shortcut).
+        explicit_url = re.search(r"https?://[^\s\"'<>)\]]+", text)
+        open_verb = any(v in lower for v in ("buka", "open", "lancarkan", "pergi", "singgah"))
+        if explicit_url and open_verb:
+            _ok, url_msg = open_in_plain_chrome(explicit_url.group(0).rstrip(".,;)"))
+            return url_msg
+
+        # Skill Tuan yang mengandungi URL mengatasi shortcut lalai.
+        # Contoh: "buka api deepseek" -> platform.deepseek.com/usage (bukan chat).
+        if not _SKILL_SAVE_RE.search(lower) and open_verb:
+            hit = find_skill_url(text, skills_dir)
+            if hit:
+                skill_url, _skill_title = hit
+                _ok, skill_msg = open_in_plain_chrome(skill_url)
+                return skill_msg
+
+        # Laman AI/video (Gemini, Claude, ChatGPT...) dibuka dalam Chrome BIASA
+        # mengikut skill, bukan profil Playwright.
+        if not _SKILL_SAVE_RE.search(lower):
+            plain_url = match_plain_chrome_site(text)
+            if plain_url and open_verb:
+                ok, msg = open_in_plain_chrome(plain_url)
+                return msg
+
         pw_key = self.bridge.detect_playwright_launch(text)
         if pw_key:
             target_url = self.bridge.extract_playwright_url(text)
@@ -133,22 +212,58 @@ class AgentBrain:
         if "baca watchlist" in lower or "semak watchlist" in lower:
             return self.bridge.read_watchlist_summary().message
 
-        skills_dir = self.settings.memory_root / "skills"
-        if any(p in lower for p in ("senarai skill", "apa skill yang ada", "semak skill")):
-            names = list_skills(skills_dir)
-            return f"Skill sedia ada: {', '.join(names)}." if names else "Belum ada skill direkodkan."
-
-        if any(p in lower for p in ("simpan skill", "rekod skill", "ajar skill")):
-            body = re.sub(r"^(?:tolong\s+)?(?:simpan|rekod|ajar)\s+skill[:,\s]*", "", text, flags=re.I).strip()
-            title, _, steps = body.partition(":")
-            _ok, msg = save_learned_skill(skills_dir, title.strip(), steps.strip() or title.strip())
-            return msg
-
         if any(p in lower for p in ("rollback perubahan", "undo perubahan", "pulih checkpoint")):
             _ok, msg = rollback_last_checkpoint(self.settings.workspace_root, BASE_DIR)
             return msg
 
         return None
+
+    def _save_skill_from_text(self, text: str, skills_dir) -> str:
+        """Extract title/steps from a skill command and persist it as learned skill."""
+        body = _SKILL_SAVE_RE.sub("", text, count=1).strip(" :,.-–—\t")
+        body = re.sub(
+            r"^(?:untuk|tentang|pasal|mengenai|cara)\s+", "", body, flags=re.IGNORECASE
+        ).strip()
+        if not body:
+            return (
+                "Sila beri tajuk dan langkah skill, contoh: "
+                "'simpan skill buka KLSE: 1. buka Chrome 2. taip klsescreener.com'."
+            )
+        return self._save_skill_body(body, skills_dir)
+
+    def save_skill(self, text: str) -> str:
+        """Public entry for voice/Live tools: save any note as a permanent skill file."""
+        body = _MEMORY_SAVE_RE.sub("", text or "", count=1)
+        body = _SKILL_SAVE_RE.sub("", body, count=1)
+        body = body.strip(" :,.-–—\t")
+        body = re.sub(
+            r"^(?:(?:tolong|sila|ya|ok)[\s,]+)*(?:abu\s+hanifah[\s,]*)?", "", body, flags=re.IGNORECASE
+        ).strip()
+        return self._save_skill_body(body, self.settings.memory_root / "skills")
+
+    def _save_skill_body(self, body: str, skills_dir) -> str:
+        """Persist a skill from an already-stripped body (title[:steps])."""
+        body = (body or "").strip(" :,.-–—\t")
+        body = re.sub(
+            r"^(?:(?:tolong|sila|ya|ok)[\s,]+)*(?:abu\s+hanifah[\s,]*)?", "", body, flags=re.IGNORECASE
+        ).strip()
+        body = re.sub(r"^(?:untuk|tentang|pasal|mengenai|cara)\s+", "", body, flags=re.IGNORECASE).strip()
+        if not body:
+            return (
+                "Sila beri tajuk dan langkah skill, contoh: "
+                "'simpan skill buka KLSE: 1. buka Chrome 2. taip klsescreener.com'."
+            )
+
+        parts = re.split(r"\s*(?::|->|—|–)\s*", body, maxsplit=1)
+        title = parts[0].strip()
+        steps = parts[1].strip() if len(parts) > 1 else ""
+
+        if not steps:
+            steps = body
+            title = " ".join(title.split()[:8])
+
+        _ok, msg = save_learned_skill(skills_dir, title, steps)
+        return msg
 
     def _extract_reply_text(self, result) -> str:
         if isinstance(result, str):
@@ -202,6 +317,11 @@ class AgentBrain:
 
         if classify_task_complexity(text) == "heavy":
             res = self.bridge.send_to_antigravity(text)
+            if not res.ok and _agy_unavailable(res):
+                print(f"[Antigravity tidak tersedia: {res.detail}] Beralih ke DeepSeek...", flush=True)
+                fallback = self._execute_interpreter(text)
+                self.memory.record_turn(text, fallback)
+                return fallback
             cleaned = clean_text_for_tts(res.message)
             self.memory.record_turn(text, cleaned)
             return cleaned
@@ -218,7 +338,18 @@ class AgentBrain:
         try:
             with self._exec_lock:
                 interp = self._get_interpreter()
-                skill_ctx = load_relevant_skills(command, self.settings.memory_root / "skills", max_chars=900)
+                skills_dir = self.settings.memory_root / "skills"
+                skill_ctx = load_relevant_skills(command, skills_dir, max_chars=1800)
+                if not skill_ctx:
+                    # Tiada padanan kata kunci — beri indeks penuh supaya AI tetap sedar
+                    # semua skill yang pernah direkod.
+                    skill_ctx = build_skill_index(skills_dir)
+                else:
+                    skill_ctx = (
+                        "ARAHAN WAJIB: IKUT skill di bawah sepenuhnya. Jangan reka langkah "
+                        "sendiri dan jangan guna lalai lain (contoh: jangan buka KLSE Screener "
+                        "jika skill tidak menyatakannya).\n\n" + skill_ctx
+                    )
                 full_cmd = f"[Rujukan Skill]\n{skill_ctx}\n\n[Arahan Tuan]\n{command}" if skill_ctx else command
                 raw = interp.chat(full_cmd, display=False, stream=False)
                 spoken = clean_text_for_tts(self._extract_reply_text(raw))

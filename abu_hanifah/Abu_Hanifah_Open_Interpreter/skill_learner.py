@@ -34,6 +34,69 @@ _BRAIN_LESSON_RE = re.compile(
 )
 _BRAIN_CONFIRM_RE = re.compile(r"\b(?:berjaya|dibuka|dicipta|disimpan|dipasang|ditukar|selesai|lokasi|aktif)\b", re.IGNORECASE)
 
+_SKILL_URL_RE = re.compile(r"https?://[^\s\"'<>)\]`*]+")
+_QUERY_STOPWORDS = frozenset({
+    "buka", "bukalah", "open", "buka kan", "tolong", "sila", "saya", "aku", "nak", "mahu",
+    "pergi", "singgah", "lancarkan", "launch", "start", "process", "powershell",
+    "website", "laman", "web", "page", "tab", "baru", "baharu", "ini", "itu", "yang",
+    "untuk", "dan", "atau", "di", "ke", "dalam", "pada", "ya", "ok", "abuhanifah",
+    "abu", "hanifah",
+})
+
+
+def _skill_tokens(text: str) -> list[str]:
+    """Lowercase word tokens without generic command words."""
+    words = re.findall(r"[a-z0-9]+", (text or "").lower())
+    return [w for w in words if w not in _QUERY_STOPWORDS and len(w) >= 2]
+
+
+def find_skill_url(query: str, skills_dir: Path) -> tuple[str, str] | None:
+    """Return (url, skill_title) when a saved skill precisely covers this request.
+
+    A user-recorded skill always wins over hardcoded shortcuts. Example:
+    "buka api deepseek" must use the skill that points to platform.deepseek.com/usage
+    instead of the generic "deepseek" shortcut.
+    """
+    root = Path(skills_dir)
+    if not root.is_dir():
+        return None
+    query_tokens = _skill_tokens(query)
+    if not query_tokens:
+        return None
+    wanted = set(query_tokens)
+
+    best: tuple[tuple[int, int, int], str, str] | None = None
+    for path in sorted(root.glob("*.md")):
+        if not path.is_file():
+            continue
+        try:
+            body = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        urls = _SKILL_URL_RE.findall(body)
+        if not urls:
+            continue
+
+        title = next(
+            (ln[2:].strip() for ln in body.splitlines() if ln.startswith("# ")),
+            path.stem,
+        )
+        haystack = f"{path.stem} {title} {body}".lower()
+        skill_tokens = set(_skill_tokens(haystack))
+
+        # Hanya skill yang meliputi SEMUA kata kunci permintaan layak dipertimbang.
+        if not wanted.issubset(skill_tokens):
+            continue
+
+        title_tokens = set(_skill_tokens(f"{path.stem} {title}"))
+        extras = len(title_tokens - wanted)          # kata tambahan dalam tajuk skill
+        matched = len(wanted & title_tokens)         # kata permintaan ada dalam tajuk
+        rank = (-matched, extras, len(title))
+        if best is None or rank < best[0]:
+            best = (rank, urls[0].rstrip(".,;)"), title)
+
+    return (best[1], best[2]) if best else None
+
 
 def list_skills(skills_dir: Path) -> list[str]:
     """List saved Markdown skill names safely."""
@@ -71,6 +134,37 @@ def load_relevant_skills(query: str, skills_dir: Path, max_chars: int = 1600) ->
         parts.append(block)
         total += len(block)
     return "\n\n".join(parts)
+
+
+def build_skill_index(skills_dir: Path, max_chars: int = 3200) -> str:
+    """Return a compact index of EVERY skill so the AI never forgets what it has."""
+    root = Path(skills_dir)
+    if not root.is_dir():
+        return ""
+    files = sorted(p for p in root.glob("*.md") if p.is_file())
+    if not files:
+        return ""
+
+    rows: list[str] = []
+    total = 0
+    for path in files:
+        title = path.stem
+        try:
+            for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+                stripped = line.strip()
+                if stripped.startswith("# "):
+                    title = stripped[2:].strip()
+                    break
+        except OSError:
+            pass
+        entry = f"- {sanitize_memory_text(title)[:90]} (`{path.name}`)"
+        if total + len(entry) > max_chars:
+            remaining = len(files) - len(rows)
+            rows.append(f"- (dan {remaining} skill lain — sebut 'senarai skill' untuk lihat semua)")
+            break
+        rows.append(entry)
+        total += len(entry)
+    return "\n".join(rows)
 
 
 def load_learned_skill_summary(skills_dir: Path, max_items: int = 8, max_chars: int = 900) -> str:

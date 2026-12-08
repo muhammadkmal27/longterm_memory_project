@@ -38,7 +38,9 @@ Sistem ini menjadikan **Abu Hanifah** — pembantu AI peribadi anda — hidup di
 | Ciri | Penerangan |
 | --- | --- |
 | **Memori Kekal Merentas Sesi** | Setiap permulaan, Abu Hanifah memuat: `master-memory.md`, `identity/identity-core.md`, `relationship/user-preferences.md`, `projects/project-list.md` dan `session/current-session.md`. |
-| **Simpan Fakta Dengan Suara** | Sebut *"Ingat ni, saya suka laporan ringkas"* — fakta disimpan ke `memory_store.json` + `current-session.md` dan diingati pada sesi akan datang. |
+| **Simpan Fakta = Simpan Skill** | Sebut *"Ingat ni, saya suka laporan ringkas"* atau *"Simpan memori saya suka laporan ringkas"* — Abu Hanifah menulis fail **skill kekal** di `abu_hanifah/skills/learned-*.md` (tiada had, tiada pemadaman). Ia **tidak** lagi disimpan sebagai `facts` bergolek yang terhad 50 entri. Berfungsi dalam **semua mod**: teks, klasik, terminal Live, Chrome WebRTC, dan Telegram. |
+| **Jaminan Simpan Skill (WebRTC)** | Gemini Live ada tool `simpan_skill`. Jika Gemini terlupa memanggil tool itu, sistem tetap menyimpan skill secara automatik pada akhir giliran — jadi ia tidak boleh lagi mendakwa "sudah disimpan" tanpa fail sebenar. |
+| **Indeks Skill Sentiasa Dirujuk** | Setiap permulaan dan setiap giliran, **senarai penuh semua skill** dimasukkan ke dalam konteks otak. Abu Hanifah tidak boleh "lupa" skill yang pernah direkod. |
 | **Ringkasan Sesi Automatik** | Setiap kali keluar (Ctrl+C atau arahan "keluar"), ringkasan sesi disimpan ke memori kekal. |
 | **Catatan Perbualan** | 20 pusingan perbualan terakhir direkodkan secara automatik ke `memory_store.json`. |
 | **Pelindung Rahsia** | Sebarang kunci API (`sk-...`, `AIza...`) yang tersalah masuk ke memori **dibuang secara automatik** sebelum disimpan. |
@@ -58,7 +60,7 @@ Sistem ini menjadikan **Abu Hanifah** — pembantu AI peribadi anda — hidup di
 | Ciri | Penerangan |
 | --- | --- |
 | **Skill Auto-Belajar** | Selepas tugasan berjaya yang bukan remeh, Abu Hanifah **menyimpan sendiri** langkah penyelesaiannya ke `abu_hanifah/skills/learned-*.md`. |
-| **Ajar Skill Secara Manual** | *"Simpan skill buat backup: 1. buka folder ini 2. salin ke pemacu D"* — rekod langkah untuk diguna semula nanti. |
+| **Ajar Skill Secara Manual** | *"Simpan skill buat backup: 1. buka folder ini 2. salin ke pemacu D"* — rekod langkah untuk diguna semula. Perkataan **simpan / rekod / ajar / buat / bina / cipta / tulis / tambah** + *skill* semuanya diterima. **"Simpan memori"** dan **"ingat ni"** juga menulis fail skill kekal. Arahan skill **diutamakan** sebelum pengesan pelayar, jadi ayat seperti *"buat skill buka KLSE screener"* menyimpan fail skill — bukan membuka Chrome. |
 | **Senarai Skill** | *"Senarai skill"* atau *"Apa skill yang ada"* — senaraikan semua skill yang tersimpan. |
 | **Rujukan Skill Automatik** | Sebelum menjawab, Abu Hanifah mencari skill berkaitan dan menggunakannya sebagai rujukan. |
 | **Checkpoint & Rollback** | Sebelum tugasan mengubah kod (baiki/edit/padam fail), sistem menyimpan salinan fail ke `.checkpoints`. Sebut *"Rollback perubahan"* untuk pulihkan semula. |
@@ -70,6 +72,11 @@ Sistem ini menjadikan **Abu Hanifah** — pembantu AI peribadi anda — hidup di
 | **Monitor & Scan Saham** | *"Hidupkan monitor saham"* → jalankan pemantau BBMTF. *"Scan saham"* → jalankan pengimbas kaunter (`scan_rolling_pure_bb.py --auto-add`). |
 | **Automasi Threads** | *"Iklan Threads variasi 2"* → siarkan iklan terus. *"Jalankan kempen Threads"* → kempen automatik setiap 1 jam. |
 | **Buka Pelayar Chrome Playwright** | *"Buka Gmail"*, *"Buka TradingView"*, *"Buka KLSE Screener"* — buka/lamakan semula profil Chrome kekal dengan CDP (port `9222` saham, `9223` Threads). |
+| **Laman AI/Video (Chrome Biasa)** | *"Buka Gemini"*, *"Buka Claude"*, *"Buka ChatGPT"*, *"Buka Copilot"*, *"Buka Perplexity"*, *"Buka YouTube"*, *"Buka DeepSeek"* — dibuka dalam **Google Chrome biasa** (profil peribadi anda), bukan profil Playwright. |
+| **Laman Perlu Log Masuk (Playwright)** | *"Buka Gmail"*, *"Buka WhatsApp Web"*, *"Buka Telegram Web"*, *"Buka Instagram"*, *"Buka TikTok"* — guna profil Chrome Playwright kekal supaya sesi log masuk dikekalkan. |
+| **Skill Diutamakan** | Jika ada skill yang sepadan, Abu Hanifah **wajib** ikut skill itu — tidak reka langkah sendiri dan tidak membuka KLSE jika tidak diminta. |
+| **URL Skill Mengatasi Shortcut** | Jika skill anda mengandungi URL, URL itu digunakan walaupun ada laman lalai yang sama nama. Contoh: skill *"Buka DeepSeek API"* (`platform.deepseek.com/usage`) berbeza daripada *"Buka DeepSeek"* (`chat.deepseek.com`) — Abu Hanifah pilih mengikut kata kunci anda. |
+| **Tool `buka_laman` (WebRTC)** | Dalam mod Chrome WebRTC, Gemini menghantar **ayat asal anda** kepada tool ini tanpa menulis semula, supaya skill dan URL anda dihormati. Prompt juga menyenaraikan semua URL skill supaya Gemini tidak meneka. |
 | **Carta Saham Bursa** | *"Buka carta Maybank"* atau *"Buka carta 1155"* — tukar nama/kod kaunter kepada URL carta KLSE yang betul (carik data Bursa secara langsung). |
 | **Baca Watchlist** | *"Baca watchlist"* — bacakan senarai saham harian anda. |
 | **Kunci Profil Dikesan** | Jika profil Chrome dikunci tetingkap lama, Abu Hanifah beritahu anda untuk tutup dulu (elak profil rosak). |
@@ -322,11 +329,15 @@ Dalam mod Gemini pun, apabila anda suruh "baiki fail ni", Gemini hanya menghanta
 
 | Anda sebut / taip | Apa Abu Hanifah buat |
 | --- | --- |
-| *"Abu Hanifah, ingat ni saya suka laporan ringkas"* | Simpan fakta ke memori kekal — diingati sesi seterusnya. |
+| *"Abu Hanifah, ingat ni saya suka laporan ringkas"* | Simpan sebagai **skill kekal** (`skills/learned-saya-suka-laporan-ringkas.md`) — tiada had, kekal selama-lamanya. |
+| *"Simpan memori server saya di port 8080"* | Sama — tulis fail skill kekal. |
 | *"Apa yang awak ingat?"* | Bacakan ringkasan memori kekal. |
 | *"Simpan sesi"* | Tutup sesi & simpan ringkasan. |
 | *"Senarai skill"* | Senaraikan skill yang tersimpan. |
 | *"Simpan skill backup: buka folder X, salin ke pemacu D"* | Rekod langkah sebagai skill baharu. |
+| *"Buat skill buka KLSE screener: 1. buka Chrome 2. taip url"* | Simpan skill (tidak membuka browser). |
+| *"Tulis skill pasal tradingview"* | Simpan skill daripada ayat arahan. |
+| *"Apa skill yang ada"* | Senaraikan semua skill yang tersimpan. |
 | *"Rollback perubahan"* | Pulihkan fail daripada checkpoint terakhir. |
 
 ### 8.2 Sistem & Saham
@@ -338,6 +349,9 @@ Dalam mod Gemini pun, apabila anda suruh "baiki fail ni", Gemini hanya menghanta
 | *"Baca watchlist"* | Bacakan watchlist harian anda. |
 | *"Buka carta Maybank"* | Buka carta KLSE kaunter Maybank (kod 1155) di Chrome Playwright. |
 | *"Buka Gmail"* | Buka Gmail dalam profil Chrome kekal. |
+| *"Buka Gemini"* | Buka `gemini.google.com` dalam **Google Chrome biasa** (bukan Playwright, bukan KLSE). |
+| *"Buka Claude"* / *"Buka ChatGPT"* | Buka laman AI berkenaan dalam Chrome biasa. |
+| *"Buka Gmail"* / *"Buka WhatsApp Web"* | Buka dalam profil Chrome Playwright kekal (sesi log masuk dikekalkan). |
 | *"Iklan Threads variasi 2"* | Siarkan iklan Threads Variasi Dua terus. |
 | *"Jalankan kempen Threads"* | Hidupkan kempen iklan automatik setiap jam. |
 | *"Semak ruang cakera"* | Jalankan kod Python dan bacakan hasilnya. |
@@ -349,7 +363,7 @@ Dalam mod Gemini pun, apabila anda suruh "baiki fail ni", Gemini hanya menghanta
 | *"Baki kredit Antigravity"* | Bacakan kuota akaun `agy` anda. |
 | *"Status Antigravity"* | Semak CLI, Playwright MCP, dan bilangan skill. |
 | *"Hantar ke Antigravity: baiki skrip ni"* | Hantar tugasan berat terus ke `agy`. |
-| *"Debug ralat dalam fail main.py"* | Tugasan berat → dihala automatik ke Antigravity (checkpoint disimpan dulu). |
+| *"Debug ralat dalam fail main.py"* | Tugasan berat → dihala automatik ke Antigravity (checkpoint disimpan dulu). Jika kuota/log masuk Antigravity bermasalah, tugas itu **beralih automatik ke DeepSeek** dan tetap disiapkan. |
 
 ## 9. Penyelesaian Masalah
 
@@ -364,6 +378,12 @@ Dalam mod Gemini pun, apabila anda suruh "baiki fail ni", Gemini hanya menghanta
 | *"Profil Chrome masih dikunci"* | Tutup tetingkap Playwright lama dahulu, kemudian ulang arahan. |
 | *"Antigravity CLI belum dijumpai"* | Pasang `agy` dan log masuk sekali dengan jalankan `agy` di terminal. |
 | *"Akaun Antigravity perlu log masuk"* | Jalankan `agy` di terminal untuk login semula. |
+| Arahan skill buka browser, bukan simpan skill | Dulu berlaku bila ayat mengandungi "buka" + nama laman. Kini dibetulkan — arahan skill diutamakan. Kemas kini kod & mulakan semula pembantu. |
+| Kata "sudah disimpan" tapi tiada fail skill | Dalam mod Chrome WebRTC, Gemini kini ada tool `simpan_skill` + jaring keselamatan automatik pada akhir giliran. Mulakan semula pembantu suara selepas kemas kini. |
+| "Buka Gemini" tapi KLSE Screener terbuka | Dulu berlaku kerana "gemini" tidak dikenali. Kini Gemini/Claude/ChatGPT dibuka dalam **Chrome biasa**, Gmail/WhatsApp kekal Playwright. Mulakan semula pembantu suara. |
+| Abu Hanifah tak ikut skill | Prompt kini mewajibkan keutamaan skill + larangan buka KLSE jika tidak diminta. Pastikan fail skill ada dalam `abu_hanifah/skills`. |
+| Dua skill nama sama (cth DeepSeek vs DeepSeek API) tapi URL salah dibuka | Skill kini mengatasi shortcut lalai. Pastikan URL ditulis dalam fail skill; sebut kata kunci pembeza (cth "api"). Mulakan semula pembantu. |
+| Masih buka laman salah walaupun skill betul | Gemini mungkin menulis semula arahan. Kini tool `buka_laman` menghantar ayat asal + URL eksplisit diutamakan. Mulakan semula pembantu suara (wajib). |
 | Telegram bot tidak balas | Pastikan `TELEGRAM_ALLOWED_CHAT_IDS` mengandungi chat ID anda, dan hantar `/start`. |
 | Pelayan WebRTC tidak terbuka | Tutup tetingkap lama dahulu; pelayan hanya berjalan pada `127.0.0.1`. |
 | Gemini asyik *"Menyambung semula Gemini Live..."* | Kuota/kunci Gemini bermasalah — tukar `VOICE_MODE=classic` atau jalankan `main.py --classic` (lihat Bahagian 7.7). |

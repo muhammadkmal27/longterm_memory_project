@@ -118,6 +118,62 @@ def is_user_logged_in(page: Page) -> bool:
     return "threads.com" in current_url and "/login" not in current_url
 
 
+def _safe_visible(locator) -> bool:
+    """Check visibility without raising when the element is detached."""
+    try:
+        return locator.is_visible(timeout=500)
+    except Exception:
+        return False
+
+
+def _composer_is_empty(page: Page) -> bool:
+    """True when the composer textbox no longer holds our text (post submitted)."""
+    try:
+        box = page.locator('div[role="dialog"] div[role="textbox"][contenteditable="true"]').first
+        if not _safe_visible(box):
+            return False
+        return not (box.inner_text() or "").strip()
+    except Exception:
+        return False
+
+
+def _wait_for_post_complete(page: Page, dialog, timeout_seconds: int = 45) -> bool:
+    """Wait for the composer to close OR clear; covers slow image uploads."""
+    import config as _cfg
+
+    logs_dir = Path(_cfg.LOG_FILE).parent / "logs"
+    deadline = time.time() + timeout_seconds
+    while time.time() < deadline:
+        if not _safe_visible(dialog):
+            return True
+        if _composer_is_empty(page):
+            return True
+        time.sleep(1)
+    return False
+
+
+def _capture_failure(page: Page, tag: str = "post_fail") -> str:
+    """Save a screenshot and dialog text so failures can be diagnosed later."""
+    import config as _cfg
+
+    out_dir = Path(_cfg.LOG_FILE).parent / "logs"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    stamp = time.strftime("%Y%m%d_%H%M%S")
+    shot = out_dir / f"{tag}_{stamp}.png"
+    try:
+        page.screenshot(path=str(shot), full_page=False)
+    except Exception:
+        shot = Path("")
+    try:
+        text = page.locator('div[role="dialog"]').first.inner_text(timeout=2000)
+    except Exception:
+        text = ""
+    if text:
+        logging.error(f"[DIALOG] {' '.join(text.split())[:500]}")
+    print(f"[!] Tangkapan skrin kegagalan: {shot if shot else 'gagal'}")
+    return str(shot)
+
+
 def post_to_threads(post_text: str, image_paths: list = None, headless: bool = False) -> bool:
     """Publish a new post to Threads with optional image attachments."""
     with sync_playwright() as p:
@@ -201,7 +257,8 @@ def post_to_threads(post_text: str, image_paths: list = None, headless: bool = F
                 if valid_imgs:
                     print(f"[*] Melampirkan {len(valid_imgs)} imej ke pos Threads...")
                     page.locator('input[type="file"]').first.set_input_files(valid_imgs)
-                    time.sleep(4)
+                    # Beri masa muat naik 2 imej + pemprosesan pratonton selesai
+                    page.wait_for_timeout(8000)
 
             # Find Post button inside composer dialog
             print("[*] Menekan butang 'Post' di tetingkap dialog...")
@@ -216,17 +273,25 @@ def post_to_threads(post_text: str, image_paths: list = None, headless: bool = F
             if not post_button:
                 post_button = page.locator('div[role="button"]:has-text("Post")').last
 
-            post_button.click()
-            print("[*] Menunggu hantaran selesai dimuat naik...")
-            dialog_closed = False
-            for sec in range(15):
-                time.sleep(1)
-                if not dialog.is_visible() and sec >= 2:
-                    dialog_closed = True
+            # Tunggu butang Post benar-benar boleh diklik (tidak disabled semasa muat naik)
+            for _ in range(20):
+                try:
+                    disabled = post_button.get_attribute("aria-disabled")
+                except Exception:
+                    disabled = None
+                if disabled != "true":
                     break
+                time.sleep(1)
 
-            if not dialog_closed and dialog.is_visible():
-                raise Exception("Dialog pos gagal ditutup selepas butang ditekan.")
+            post_button.click()
+            print("[*] Menunggu hantaran selesai dimuat naik (maks 45 saat)...")
+            dialog_closed = _wait_for_post_complete(page, dialog, timeout_seconds=45)
+
+            if not dialog_closed:
+                _capture_failure(page, "post_fail")
+                raise Exception(
+                    "Dialog pos masih terbuka selepas 45 saat. Semak logs/logs/post_fail_*.png"
+                )
 
             # Allow background GraphQL upload to fully settle
             print("[*] Menunggu pemprosesan imej & mutasi GraphQL selesai...")

@@ -13,9 +13,11 @@ from config import Settings
 from live_audio_io import AdaptiveMicAGC, AudioStreamPlayer, apply_mic_preamp, build_live_tools
 from live_session_core import (
     ACK_WAIT_TEXT,
+    SKILL_TOOL_NAMES,
     build_live_config,
     cancel_pending_tasks,
     dispatch_live_tool_call,
+    finalize_turn_skill,
     load_ack_wait_pcm,
     should_send_tool_ack,
     spawn_live_tool_task,
@@ -40,12 +42,15 @@ class GeminiLiveAssistant:
         self._stop_event = asyncio.Event()
         self._force_listen_until = 0.0
         self._active_role: str | None = None
+        self._skill_tool_called = False
 
     def _build_config(self, resume_handle: str | None = None) -> types.LiveConnectConfig:
         return build_live_config(self.settings, self.memory, resume_handle)
 
     async def _handle_tool_call(self, sess, tool_call, cancelled_ids: set[str] | None = None) -> None:
         def _on_tool(name: str, status: str, args: dict) -> None:
+            if name in SKILL_TOOL_NAMES and status == "running":
+                self._skill_tool_called = True
             if status == "running":
                 print(f"\n[Tool -> {name}]: {args}", flush=True)
                 self._active_role = None
@@ -153,6 +158,12 @@ class GeminiLiveAssistant:
                             sys.stdout.flush()
                             self._active_role = None
                         u_txt, a_txt = "".join(in_parts).strip(), "".join(out_parts).strip()
+                        if not self._skill_tool_called:
+                            saved = await asyncio.to_thread(finalize_turn_skill, self.brain, u_txt, False)
+                            if saved:
+                                sys.stdout.write(f"\nAbu Hanifah: {saved}\n")
+                                sys.stdout.flush()
+                        self._skill_tool_called = False
                         if u_txt or a_txt:
                             await asyncio.to_thread(self.memory.record_turn, u_txt, a_txt)
                         if any(w in u_txt.lower() for w in ("tutup pembantu", "tamatkan sesi")):

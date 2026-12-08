@@ -2,6 +2,9 @@
 
 
 ## 🎙️ Memori Pembantu Suara (Open Interpreter)
+- [2026-12-08T14:19] (voice_note) Apabila Tuan berkata "buka Gemini", Abu Hanifah akan membuka laman web Gemini dalam browser Chrome biasa.
+- [2026-12-08T13:23] (voice_note) Apabila Tuan berkata "buka Gemini", Abu Hanifah akan membuka website gemini.google.com menggunakan browser Chrome.
+- [2026-12-07T17:57] (voice_note) Nama Tuan sekarang ialah "Ah, jangan. Jangan.". Nama saya kekal Abu Hanifah.
 - [2026-12-06T13:36] [Ringkasan Suara] Sesi suara ditutup oleh Tuan dengan arahan tutup Abu Hanifah.
 - [2026-12-06T09:52] (voice_note) KEMAS KINI Skill "Buka Browser Biasa": Untuk memastikan Chrome biasa dibuka (bukan Playwright/Antigravity), gunakan arahan penuh laluan sistem seperti '& "C:\Program Files\Google\Chrome\Application\chrome.exe" <URL>' dalam PowerShell. Jangan guna 'Start-Process chrome.exe' sahaja kerana ia mungkin membuka profil Playwright yang sedang aktif. Tarikh Dikemaskini: 2026-12-06T09:52:00+08:00
 - [2026-12-06T09:51] (voice_note) KEMAS KINI Skill "Buka Browser Biasa": Untuk memastikan Chrome biasa dibuka (bukan Playwright/Antigravity), gunakan arahan penuh laluan sistem seperti '& "C:\Program Files\Google\Chrome\Application\chrome.exe" <URL>' dalam PowerShell. Jangan guna 'Start-Process chrome.exe' sahaja kerana ia mungkin membuka profil Playwright yang sedang aktif.

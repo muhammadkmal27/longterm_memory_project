@@ -36,15 +36,86 @@ _EXCLUDED_RE = re.compile(
     r"skrip\s+baru|padam|delete|tutup|close|lukis|garisan|line|trendline|indikator|indicator|timeframe)\b"
 )
 _URL_RE = re.compile(r"https?://[^\s\"'<>]+", re.IGNORECASE)
+_SKILL_INTENT_RE = re.compile(
+    r"\b(?:simpan|rekod|ajar|buat|bina|cipta|tulis|tambah|save|add|create)\s+(?:skill|kemahiran)\b",
+    re.IGNORECASE,
+)
 _WEB_SHORTCUTS: dict[str, str] = {
+    "gemini": "https://gemini.google.com/",
+    "google gemini": "https://gemini.google.com/",
+    "bard": "https://gemini.google.com/",
+    "claude": "https://claude.ai/",
+    "copilot": "https://copilot.microsoft.com/",
+    "perplexity": "https://www.perplexity.ai/",
+    "grok": "https://grok.com/",
     "gmail": "https://mail.google.com/",
     "youtube": "https://www.youtube.com/",
     "whatsapp": "https://web.whatsapp.com/",
+    "telegram web": "https://web.telegram.org/",
     "deepseek": "https://chat.deepseek.com/",
     "chatgpt": "https://chatgpt.com/",
     "facebook": "https://www.facebook.com/",
     "instagram": "https://www.instagram.com/",
+    "tiktok": "https://www.tiktok.com/",
 }
+
+# Laman yang dibuka terus dalam Google Chrome BIASA (profil peribadi Tuan),
+# bukan profil Playwright. Ini mengikut skill: "buka ... melalui pelayar Google Chrome".
+_PLAIN_CHROME_KEYS = frozenset({
+    "gemini", "google gemini", "bard", "claude", "copilot",
+    "perplexity", "grok", "chatgpt", "deepseek", "youtube",
+})
+
+# Laman yang perlu profil Playwright kekal (login/sesi/CDP).
+_PLAYWRIGHT_KEYS = frozenset({
+    "gmail", "whatsapp", "telegram web", "instagram", "facebook", "tiktok",
+})
+
+
+def find_chrome_executable() -> str | None:
+    """Locate Google Chrome (regular install) for plain-browser launches."""
+    for candidate in (
+        shutil.which("chrome.exe"),
+        shutil.which("chrome"),
+        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+        r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+        os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe"),
+    ):
+        if candidate and os.path.isfile(candidate):
+            return candidate
+    return None
+
+
+def match_plain_chrome_site(text: str) -> str | None:
+    """Return URL when the request targets a site that must open in regular Chrome."""
+    lower = (text or "").lower()
+    if not lower:
+        return None
+    for key in sorted(_PLAIN_CHROME_KEYS, key=len, reverse=True):
+        if re.search(rf"(?<![a-z0-9]){re.escape(key)}(?![a-z0-9])", lower):
+            return _WEB_SHORTCUTS[key]
+    return None
+
+
+def open_in_plain_chrome(url: str) -> tuple[bool, str]:
+    """Open a URL in the user's regular Google Chrome (detached, non-blocking)."""
+    if not is_safe_public_url(url):
+        return False, "Pautan tidak selamat untuk dibuka."
+    chrome = find_chrome_executable()
+    if not chrome:
+        return False, "Google Chrome tidak dijumpai pada komputer ini, Tuan."
+    try:
+        creation_flags = getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
+        subprocess.Popen(
+            [chrome, url],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            creationflags=creation_flags,
+        )
+    except OSError as exc:
+        return False, f"Gagal membuka Chrome: {exc}"
+    return True, f"Baik Tuan, saya dah buka {url} dalam Google Chrome biasa."
 
 
 def is_cdp_open(port: int = DEFAULT_CDP_PORT) -> bool:
@@ -86,6 +157,14 @@ def _is_cli_tool_command(lower: str) -> bool:
     return False
 
 
+def _match_web_shortcut(lower: str) -> str | None:
+    """Return canonical URL when text names a known web shortcut (gemini, gmail, ...)."""
+    for key in sorted(_WEB_SHORTCUTS, key=len, reverse=True):
+        if re.search(rf"(?<![a-z0-9]){re.escape(key)}(?![a-z0-9])", lower):
+            return _WEB_SHORTCUTS[key]
+    return None
+
+
 def extract_playwright_url(text: str) -> str | None:
     """Extract safe target URL or dynamically resolve any Bursa Malaysia stock chart URL."""
     raw = (text or "").strip()
@@ -99,9 +178,9 @@ def extract_playwright_url(text: str) -> str | None:
     lower = raw.lower()
     if not _VERB_RE.search(lower) or _EXCLUDED_RE.search(lower):
         return None
-    for site_key, site_url in _WEB_SHORTCUTS.items():
-        if re.search(rf"\b{site_key}\b", lower):
-            return site_url
+    shortcut = _match_web_shortcut(lower)
+    if shortcut:
+        return shortcut
 
     stock_query = extract_stock_query(raw)
     if stock_query:
@@ -126,12 +205,19 @@ def detect_playwright_launch(text: str) -> str | None:
     lower = (text or "").lower().strip()
     if not lower or _EXCLUDED_RE.search(lower) or has_plain_browser_hint(lower) or _is_cli_tool_command(lower):
         return None
+    if _SKILL_INTENT_RE.search(lower):
+        return None
     if not _VERB_RE.search(lower):
         return None
     if _THREADS_RE.search(lower):
         return "playwright_threads"
     if _TV_LOGIN_RE.search(lower):
         return "playwright_tv"
+    if match_plain_chrome_site(lower):
+        # Laman AI/video dibuka dalam Chrome biasa, bukan profil Playwright.
+        return None
+    if _match_web_shortcut(lower):
+        return "playwright_saham"
     if (
         _SAHAM_BROWSER_RE.search(lower)
         or (_URL_RE.search(lower) and "browser" in lower)

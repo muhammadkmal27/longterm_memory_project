@@ -23,5 +23,5 @@ POST_INTERVAL_JITTER_MINUTES = 5  # Random jitter between -5 to +5 minutes
 # Browser behavior settings
 PAGE_TIMEOUT_MS = 45000
 TYPING_DELAY_MS = 25
-HEADLESS_MODE = False  # Set to True once verified, or False to see browser
+HEADLESS_MODE = True  # True = Chrome berjalan di latar belakang tanpa kacau skrin
 

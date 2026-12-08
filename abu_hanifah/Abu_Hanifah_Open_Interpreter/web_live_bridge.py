@@ -92,6 +92,8 @@ class WebLiveSessionBridge:
         loop = asyncio.get_running_loop()
 
         def _on_tool(name: str, status: str, _args: dict) -> None:
+            if name in core.SKILL_TOOL_NAMES and status == "running":
+                state["skill_tool_called"] = True
             loop.create_task(core.ws_send_json(ws, self._ws_lock, {"type": "tool", "name": name, "status": status}))
 
         try:
@@ -151,6 +153,14 @@ class WebLiveSessionBridge:
                                 await core.ws_send_bytes(ws, self._ws_lock, part.inline_data.data)
                     if sc.turn_complete:
                         state["drop_audio"], state["turn_had_audio"], state["wake_turn_done"] = False, False, True
+                        spoken_user = " ".join("".join(in_parts).split())
+                        if not state.get("skill_tool_called"):
+                            saved = await asyncio.to_thread(
+                                core.finalize_turn_skill, self.brain, spoken_user, False
+                            )
+                            if saved:
+                                await core.ws_send_json(ws, self._ws_lock, {"type": "transcript_out", "text": saved})
+                        state["skill_tool_called"] = False
                         await core.flush_live_turn(self.memory, in_parts, out_parts)
                         await core.ws_send_json(ws, self._ws_lock, {"type": "turn_complete"})
                         if state["sleep_pending"]:
@@ -231,7 +241,7 @@ class WebLiveSessionBridge:
                         audio_queue.get_nowait()
                     mode = "live"
                     continue
-                state: dict[str, Any] = {"drop_audio": False, "sleep_pending": False, "sleep_deadline": None, "resume_handle": resume_handle, "saw_user_since_tool": True, "last_ack_time": -999.0, "last_user_closed": False, "active_tools": set(), "recent_tools": {}, "wake_turn_done": not woke_from_standby}
+                state: dict[str, Any] = {"drop_audio": False, "sleep_pending": False, "sleep_deadline": None, "resume_handle": resume_handle, "saw_user_since_tool": True, "last_ack_time": -999.0, "last_user_closed": False, "active_tools": set(), "recent_tools": {}, "wake_turn_done": not woke_from_standby, "skill_tool_called": False}
                 woke_from_standby = False
                 try:
                     outcome = await self._run_live_phase(ws, client, audio_queue, ctrl_queue, stop_event, state, wake_prompt)

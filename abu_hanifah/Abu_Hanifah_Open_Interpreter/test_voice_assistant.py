@@ -184,8 +184,11 @@ class TestVoiceAssistantModules(unittest.TestCase):
             )
             mm = MemoryManager(root, root / "memory_store.json")
             msg = mm.save_fact("Jangan lupa kunci sk-secretkey1234567890abcd ini")
-            self.assertIn("REDACTED_SECRET", msg)
+            self.assertIn("REDACTED", msg.upper())
             self.assertNotIn("sk-secretkey", msg)
+            skill_files = list((root / "skills").glob("learned-*.md"))
+            self.assertEqual(len(skill_files), 1)
+            self.assertNotIn("sk-secretkey", skill_files[0].read_text(encoding="utf-8"))
 
             ctx = mm.load_memory_context()
             self.assertIn("[Master Memory]", ctx)
@@ -217,7 +220,7 @@ class TestVoiceAssistantModules(unittest.TestCase):
             warn = strict_brain.process_command("Tolong padam folder temp lama")
             self.assertIn("pasti", warn.lower())
             self.assertIn("dibatalkan", strict_brain.process_command("batalkan").lower())
-            self.assertIn("simpan ke memori kekal", brain.process_command("ingat ni Tuan suka suara Yasmin").lower())
+            self.assertIn("skill baharu", brain.process_command("ingat ni Tuan suka suara Yasmin").lower())
             self.assertEqual(brain.process_command("Semak penggunaan CPU sekarang"), "Fail berjaya disemak.")
 
     def test_antigravity_bridge_and_secret_sanitizer(self) -> None:

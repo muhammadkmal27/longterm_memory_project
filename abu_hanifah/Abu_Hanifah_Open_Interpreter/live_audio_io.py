@@ -123,9 +123,46 @@ def build_live_tools() -> list[types.Tool]:
                     ),
                 ),
                 types.FunctionDeclaration(
+                    name="buka_laman",
+                    behavior=types.Behavior.NON_BLOCKING,
+                    description=(
+                        "Buka laman web untuk Tuan. WAJIB gunakan tool ini bila Tuan berkata 'buka ...' "
+                        "(contoh: 'buka gemini', 'buka api deepseek', 'buka gmail'). "
+                        "Hantar permintaan Tuan SEPENUHNYA SEPERTI DIDENGAR — JANGAN tulis semula, "
+                        "JANGAN tukar kepada URL sendiri, JANGAN tambah perkataan lain."
+                    ),
+                    parameters=types.Schema(
+                        type="OBJECT",
+                        properties={
+                            "permintaan": str_s("Ayat Tuan yang asal tanpa diubah, contoh: 'buka api deepseek'"),
+                        },
+                        required=["permintaan"],
+                    ),
+                ),
+                types.FunctionDeclaration(
+                    name="simpan_skill",
+                    behavior=types.Behavior.NON_BLOCKING,
+                    description=(
+                        "Simpan nota, fakta, arahan kekal, atau prosedur sebagai FAIL SKILL kekal dalam folder skills. "
+                        "WAJIB dipanggil bila Tuan berkata 'simpan memori', 'ingat ni', 'buat skill', 'simpan skill', "
+                        "'ajar skill', 'rekod skill', atau memberi sebarang arahan yang perlu diingati selama-lamanya. "
+                        "JANGAN hantar tugasan ini ke Antigravity."
+                    ),
+                    parameters=types.Schema(
+                        type="OBJECT",
+                        properties={
+                            "nota": str_s("Isi skill: tajuk, atau 'tajuk: langkah 1, langkah 2'"),
+                        },
+                        required=["nota"],
+                    ),
+                ),
+                types.FunctionDeclaration(
                     name="simpan_memori_kekal",
                     behavior=types.Behavior.NON_BLOCKING,
-                    description="Simpan fakta atau pesanan penting ke Otak Abu Hanifah secara kekal.",
+                    description=(
+                        "Alias lama untuk simpan_skill. Simpan nota penting sebagai fail skill kekal. "
+                        "Guna tool ini bila Tuan berkata 'simpan memori kekal'."
+                    ),
                     parameters=types.Schema(
                         type="OBJECT",
                         properties={"nota": str_s("Isi fakta atau nota untuk diingati")},
