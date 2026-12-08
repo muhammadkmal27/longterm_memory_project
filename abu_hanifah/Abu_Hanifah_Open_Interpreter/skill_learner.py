@@ -34,6 +34,15 @@ _BRAIN_LESSON_RE = re.compile(
 )
 _BRAIN_CONFIRM_RE = re.compile(r"\b(?:berjaya|dibuka|dicipta|disimpan|dipasang|ditukar|selesai|lokasi|aktif)\b", re.IGNORECASE)
 
+# Perintah shell yang mencipta/menulis fail — ini BUKAN skill. Simpan hanya
+# niat sebenar ("buka FCC"), bukan arahan PowerShell yang menjana fail itu.
+_SHELL_COMMAND_RE = re.compile(
+    r"(?:Out-File|Set-Content|Add-Content|New-Item|New-Object|Write-Output|"
+    r"\$\w+\s*=|Start-Process|Invoke-Expression|iex\s|echo\s+['\"]|>>|"
+    r"usermod|choco\s+install|npm\s+i(?:nstall)?\s|pip\s+install)",
+    re.IGNORECASE,
+)
+
 _SKILL_URL_RE = re.compile(r"https?://[^\s\"'<>)\]`*]+")
 _QUERY_STOPWORDS = frozenset({
     "buka", "bukalah", "open", "buka kan", "tolong", "sila", "saya", "aku", "nak", "mahu",
@@ -199,6 +208,9 @@ def should_auto_learn(prompt: str, reply: str, source: str = "agy") -> bool:
     if len(clean_p) < 12 or len(clean_r) < 35:
         return False
     if _TRIVIAL_PROMPT_RE.search(clean_p) or _ERROR_REPLY_RE.search(clean_r):
+        return False
+    if _SHELL_COMMAND_RE.search(clean_p):
+        # Ini perintah menulis fail, bukan prosedur yang boleh diguna semula.
         return False
     if source == "agy":
         return True

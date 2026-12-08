@@ -62,6 +62,8 @@ Sistem ini menjadikan **Abu Hanifah** — pembantu AI peribadi anda — hidup di
 | **Skill Auto-Belajar** | Selepas tugasan berjaya yang bukan remeh, Abu Hanifah **menyimpan sendiri** langkah penyelesaiannya ke `abu_hanifah/skills/learned-*.md`. |
 | **Ajar Skill Secara Manual** | *"Simpan skill buat backup: 1. buka folder ini 2. salin ke pemacu D"* — rekod langkah untuk diguna semula. Perkataan **simpan / rekod / ajar / buat / bina / cipta / tulis / tambah** + *skill* semuanya diterima. **"Simpan memori"** dan **"ingat ni"** juga menulis fail skill kekal. Arahan skill **diutamakan** sebelum pengesan pelayar, jadi ayat seperti *"buat skill buka KLSE screener"* menyimpan fail skill — bukan membuka Chrome. |
 | **Senarai Skill** | *"Senarai skill"* atau *"Apa skill yang ada"* — senaraikan semua skill yang tersimpan. |
+| **Satu Folder Sahaja** | Semua skill disimpan dan dibaca dari `abu_hanifah/skills/`. Tiada folder lain dibaca, jadi jangan simpan skill di tempat lain. |
+| **Auto-Belajar Berpagar** | Sistem tidak lagi menyimpan perintah PowerShell (`Out-File`, `Set-Content`, `Write-Output`, `New-Item`) sebagai skill — hanya niat/prosedur sebenar. |
 | **Rujukan Skill Automatik** | Sebelum menjawab, Abu Hanifah mencari skill berkaitan dan menggunakannya sebagai rujukan. |
 | **Checkpoint & Rollback** | Sebelum tugasan mengubah kod (baiki/edit/padam fail), sistem menyimpan salinan fail ke `.checkpoints`. Sebut *"Rollback perubahan"* untuk pulihkan semula. |
 

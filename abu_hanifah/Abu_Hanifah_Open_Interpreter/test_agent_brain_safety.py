@@ -467,6 +467,65 @@ class TestAgentBrainSafety(unittest.TestCase):
             self.assertIn("URL SKILL TUAN", live_cfg.system_instruction)
             self.assertIn("buka_laman", live_cfg.system_instruction)
 
+    def test_shell_commands_are_not_saved_as_skills(self) -> None:
+        """PowerShell commands that write files must not become skill files."""
+        from skill_learner import should_auto_learn
+
+        reply = "Baik Tuan, fail kemahiran buka-fcc.md berjaya dicipta dan disahkan."
+        shell_prompts = [
+            'PowerShell -Command "$c = \'# Skill: Buka FCC\'; $c | Out-File -FilePath \'buka-fcc.md\'"',
+            'Write-Output "Skill Dipelajari: Membuka Chrome biasa"',
+            "Set-Content -Path 'X.md' -Value 'skill'",
+            "New-Item -Path 'skills' -ItemType Directory",
+        ]
+        for prompt in shell_prompts:
+            self.assertFalse(should_auto_learn(prompt, reply, source="agy"), prompt)
+
+        self.assertTrue(
+            should_auto_learn("Tolong buat skill cara buka FCC untuk Tuan", reply, source="agy")
+        )
+
+    def test_fcc_skill_url_is_resolved(self) -> None:
+        """'buka FCC' must resolve to freeCodeCamp, not the KLSE default."""
+        from skill_learner import find_skill_url
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            cfg = _make_settings(root)
+            skills = cfg.memory_root / "skills"
+            skills.mkdir(parents=True, exist_ok=True)
+            (skills / "learned-buka-fcc.md").write_text(
+                "# Skill Dipelajari: Buka FCC (freeCodeCamp)\n\nURL: https://www.freecodecamp.org/\n",
+                encoding="utf-8",
+            )
+            for phrase in ("buka FCC", "buka fcc", "buka freecodecamp"):
+                self.assertEqual(
+                    find_skill_url(phrase, skills)[0], "https://www.freecodecamp.org/", phrase
+                )
+
+            mm = MemoryManager(cfg.memory_root, cfg.local_memory_file)
+            bridge = AntigravityBridge(cfg.memory_root, cfg.workspace_root)
+            brain = AgentBrain(cfg, mm, bridge)
+            with patch("agent_brain.open_in_plain_chrome") as plain_mock:
+                plain_mock.return_value = (True, "ok")
+                brain._handle_memory_or_shortcut("buka FCC")
+            plain_mock.assert_called_once_with("https://www.freecodecamp.org/")
+
+    def test_skill_index_includes_all_skill_folders(self) -> None:
+        """Every skill file must be visible in the index (no orphan folders)."""
+        from skill_learner import build_skill_index, list_skills
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            cfg = _make_settings(root)
+            skills = cfg.memory_root / "skills"
+            skills.mkdir(parents=True, exist_ok=True)
+            (skills / "learned-buka-fcc.md").write_text(
+                "# Skill Dipelajari: Buka FCC\n\nhttps://www.freecodecamp.org/\n", encoding="utf-8"
+            )
+            self.assertIn("learned-buka-fcc", list_skills(skills))
+            self.assertIn("Buka FCC", build_skill_index(skills))
+
     def test_gmail_still_uses_persistent_playwright_profile(self) -> None:
         """Login-sensitive sites must keep using the Playwright profile."""
         with tempfile.TemporaryDirectory() as td:
