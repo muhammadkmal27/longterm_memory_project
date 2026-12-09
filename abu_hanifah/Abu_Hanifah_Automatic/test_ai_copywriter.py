@@ -50,6 +50,11 @@ class TestAiCopywriterHook(unittest.TestCase):
         self.assertIn(FIXED_BODY.strip(), text)
         self.assertIn("vocarbulary", text)  # ejaan asal Tuan dikekalkan
 
+    def test_v3_closing_text_updated(self):
+        """Closing line must read 'Jemput singgah website:'."""
+        self.assertIn("Jemput singgah website:", FIXED_BODY)
+        self.assertNotIn("ni website nya", FIXED_BODY)
+
 
 if __name__ == "__main__":
     unittest.main()

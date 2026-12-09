@@ -14,7 +14,7 @@ DESTRUCTIVE_HINTS = re.compile(
     re.IGNORECASE,
 )
 ROLLBACK_HINTS = re.compile(r"\b(?:rollback|undo\s+perubahan|pulih\s+checkpoint)\b", re.IGNORECASE)
-CONFIRM_YES = re.compile(r"^(ya|yes|betul|pasti|teruskan|ok|okay|sah|proceed|t)$", re.IGNORECASE)
+CONFIRM_YES = re.compile(r"^(ya|yes|betul|pasti|teruskan|ok|okay|sah|proceed|t|sambung)$", re.IGNORECASE)
 CONFIRM_NO = re.compile(r"^(tak|tidak|batal|batalkan|jangan|cancel|stop|no)$", re.IGNORECASE)
 
 

@@ -20,7 +20,7 @@ FIXED_BODY: str = (
     "Harga murah2 jer RM50 setahun...\n\n"
     "Ada juga Seksyen video perbualan harian dan Seksyen special iaitu majlis ilmu oleh Mufti Menk "
     "2 subtitle melayu dan english, khas utk tambah vocarbulary...\n\n"
-    "ni website nya:\n\n"
+    "Jemput singgah website:\n\n"
     "bijakenglish.imat.my"
 )
 

@@ -336,6 +336,7 @@ Dalam mod Gemini pun, apabila anda suruh "baiki fail ni", Gemini hanya menghanta
 | *"Apa yang awak ingat?"* | Bacakan ringkasan memori kekal. |
 | *"Simpan sesi"* | Tutup sesi & simpan ringkasan. |
 | *"Senarai skill"* | Senaraikan skill yang tersimpan. |
+| *"t"* (huruf t sahaja) | Singkatan khas: **teruskan** tugasan terakhir. Jika ada pengesahan tertunggak, ia bermaksud "ya". |
 | *"Simpan skill backup: buka folder X, salin ke pemacu D"* | Rekod langkah sebagai skill baharu. |
 | *"Buat skill buka KLSE screener: 1. buka Chrome 2. taip url"* | Simpan skill (tidak membuka browser). |
 | *"Tulis skill pasal tradingview"* | Simpan skill daripada ayat arahan. |

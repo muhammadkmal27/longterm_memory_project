@@ -294,6 +294,20 @@ class AgentBrain:
         if not text:
             return ""
 
+        # Singkatan khas Tuan: "t" sahaja bermaksud "Teruskan".
+        if re.fullmatch(r"[tT][\s.!?]*", text):
+            text = "teruskan"
+            if not self._pending_confirmation_cmd:
+                last = next(
+                    (turn.get("user") for turn in reversed(self.history) if turn.get("user")),
+                    "",
+                )
+                if last:
+                    print(f"[Singkatan 't'] Teruskan tugasan lepas: {last[:70]}", flush=True)
+                    text = last
+                else:
+                    return "Baik Tuan, saya teruskan. Sila beritahu tugasan yang Tuan mahu saya sambung."
+
         if self._pending_confirmation_cmd:
             pending = self._pending_confirmation_cmd
             normalized = text.lower().strip(" .,!?")

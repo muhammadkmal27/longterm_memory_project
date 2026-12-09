@@ -557,6 +557,42 @@ class TestAgentBrainSafety(unittest.TestCase):
         self.assertIn("IKUT SKILL ITU SEPENUHNYA", prompt)
         self.assertIn("KLSE", prompt)
 
+    def test_t_abbreviation_means_continue(self) -> None:
+        """'t' alone must continue the previous task, not be treated as noise."""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            cfg = _make_settings(root)
+            mm = MemoryManager(cfg.memory_root, cfg.local_memory_file)
+            bridge = AntigravityBridge(cfg.memory_root, cfg.workspace_root)
+            fake = MagicMock()
+            fake.llm = MagicMock()
+            fake.chat.return_value = [
+                {"role": "assistant", "type": "message", "content": "Siap diteruskan."}
+            ]
+            fake.messages = []
+            fake.auto_run = False
+            fake.custom_instructions = ""
+            brain = AgentBrain(cfg, mm, bridge, interpreter_obj=fake)
+
+            # Tiada konteks: beritahu Tuan, jangan reka tugasan.
+            no_ctx = brain.process_command("t")
+            self.assertIn("teruskan", no_ctx.lower())
+            fake.chat.assert_not_called()
+
+            # Selepas arahan: ulang arahan terakhir.
+            brain._execute_interpreter = MagicMock(return_value="Siap diteruskan.")
+            brain.process_command("semak ruang cakera")
+            brain._execute_interpreter.reset_mock()
+            brain.history = [{"user": "semak ruang cakera", "assistant": "ok"}]
+            brain.process_command("T.")
+            brain._execute_interpreter.assert_called_once_with("semak ruang cakera")
+
+            # Dalam mod pengesahan, 't' bermaksud ya.
+            brain._pending_confirmation_cmd = "padam fail lama"
+            brain._execute_interpreter = MagicMock(return_value="Dipadam.")
+            self.assertEqual(brain.process_command("t"), "Dipadam.")
+            self.assertIsNone(brain._pending_confirmation_cmd)
+
     def test_heavy_task_falls_back_to_deepseek_when_agy_exhausted(self) -> None:
         """Quota/auth failures from Antigravity CLI must fall back to DeepSeek."""
         with tempfile.TemporaryDirectory() as td:
