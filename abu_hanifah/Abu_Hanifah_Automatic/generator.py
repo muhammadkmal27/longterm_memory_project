@@ -91,12 +91,28 @@ def get_next_post(variation: int = None) -> Tuple[int, str, str, str, List[str]]
         chosen_idx = random.choice(available)
 
     template = template_list[chosen_idx]
-    closing = random.choice(CLOSING_CALLS)
-    content = f"{template['hook']}\n\n{template['core']}\n\n{closing}"
+    core = template["core"]
 
-    # Strict safety assertion: Threads hard limit is 500
+    # Sesetengah variasi (cth Variasi 3) sudah mengandungi pautan dalam badan asal.
+    # Jangan tambah penutup berganda — ia melebihi had dan memotong URL.
+    if "bijakenglish.imat.my" in core.lower():
+        content = f"{template['hook']}\n\n{core}"
+    else:
+        closing = random.choice(CLOSING_CALLS)
+        content = f"{template['hook']}\n\n{core}\n\n{closing}"
+
+    # Threads hard limit 500. Jika melebihi, pendekkan badan tetapi JANGAN potong pautan.
     if len(content) > 480:
-        content = content[:475]
+        import re
+
+        match = re.search(r"https?://\S+", content)
+        if match:
+            link = match.group(0)
+            prefix = content[: match.start()].rstrip()
+            budget = max(120, 480 - len(link) - 2)
+            content = prefix[:budget].rstrip() + "\n" + link
+        else:
+            content = content[:475]
 
     return chosen_idx, template["name"], template["hook"], content, images
 

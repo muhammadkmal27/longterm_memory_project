@@ -17,7 +17,8 @@ class TestGenerator(unittest.TestCase):
         """Ensure every generated post contains the target website link."""
         for _ in range(10):
             post = generate_post_content()
-            self.assertIn(TARGET_URL, post)
+            # Variasi 3 menggunakan teks asal Tuan yang menulis domain tanpa 'http://'.
+            self.assertIn("bijakenglish.imat.my", post)
             self.assertIn("RM50", post)
 
     def test_templates_integrity(self):

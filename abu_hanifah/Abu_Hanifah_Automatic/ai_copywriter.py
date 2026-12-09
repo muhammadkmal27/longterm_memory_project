@@ -71,16 +71,22 @@ VARIATION_SPECS: dict[int, dict] = {
             "soalan terus kepada pembaca tentang kemahiran English mereka",
             "soalan santai jika masih tercari-cari cara belajar English",
             "soalan tentang rasa macam mana bila bercakap English masih kekok",
-            "soalan jika selama ini hafal perkataan tapi masih tak lancar",
-            "soalan ringkas ajak cuba cara belajar yang berbeza",
+            "soalan jika hafal banyak perkataan English tapi masih tak lancar bercakap",
+            "soalan ringkas ajak cuba cara belajar English yang berbeza",
             "soalan tentang target nak fasih English dalam masa terdekat",
-            "soalan santai tentang duit kelas tuisyen yang mahal",
-            "soalan ringkas untuk yang nak tambah vocabulary",
+            "soalan santai tentang duit kelas tuisyen English yang mahal",
+            "soalan ringkas untuk yang nak tambah vocab English",
+            "soalan tentang vocabulary English yang selalu terlupa",
+            "soalan jika dah bertahun belajar English tapi masih tak nampak hasil",
         ],
         "instructions": (
             "- Hasilkan SATU ayat pembuka (hook) sahaja, panjang 15 hingga 70 aksara.\n"
+            "- WAJIB mengandungi perkataan 'English' (atau 'Inggeris') supaya pembaca "
+            "terus faham topiknya — contoh: 'Nak fasih English?', 'Kekok cakap English?'.\n"
             "- Boleh berbentuk soalan santai atau ayat ajakan pendek.\n"
             "- Kekalkan nada mesra Threads dan guna perkataan Malaysia sahaja.\n"
+            "- JANGAN tulis hook yang hanya sebut 'perkataan', 'vocab', atau 'kelas' "
+            "tanpa menyebut English — pembaca tidak akan faham konteksnya.\n"
         ),
         "theme_words": ("subtitle", "ayat demi ayat", "mufti menk", "perbualan harian"),
     },
@@ -196,6 +202,9 @@ def validate(text: str, variation: int = 2) -> tuple[bool, str]:
             return False, f"hook terlalu panjang ({len(hook_part)}/{spec['max_hook']})"
         if re.search(r"[#*`>]|\*\*|https?://", hook_part):
             return False, "hook mengandungi Markdown atau pautan"
+        # Pembaca mesti tahu topiknya dari hook sahaja.
+        if not re.search(r"\b(?:english|inggeris)\b", hook_part, re.IGNORECASE):
+            return False, "hook tiada perkataan 'English' — konteks tidak jelas"
 
     if len(clean) > MAX_TOTAL_CHARS:
         return False, f"melebihi had aksara ({len(clean)}/{MAX_TOTAL_CHARS})"

@@ -178,6 +178,12 @@ Hook yang dijana (V3) mesti berbeza daripada 5 hook terakhir. Contoh:
 | 2 | *"Pernah tak rasa macam belajar English tapi tak tahu nak mula dari mana?"* |
 | 3 | *"English korang masih lagi tersangkut ke? Cuba cerita sikit."* |
 
+> **Hook wajib sebut "English"** (atau "Inggeris"). Tanpa perkataan itu, pembaca tidak
+> faham iklan itu tentang apa. Contoh yang **ditolak**: *"Hafal perkataan banyak tapi
+> masih tergagap nak cakap?"* — tiada konteks. Contoh yang **diterima**: *"Hafal banyak
+> perkataan English tapi masih tak lancar?"* Jika AI gagal 3 kali, hook asal
+> *"Nak Improve English skill korang??"* digunakan.
+
 Badan ayat Variasi 3 **kekal sama sepenuhnya** — hanya hook berubah, jadi Threads melihat
 hantaran sebagai kandungan baharu, bukan spam berulang.
 
@@ -191,6 +197,7 @@ Setiap ayat AI disemak **sebelum** dipos (dalam [`ai_copywriter.py`](ai_copywrit
 - Mesti ada pautan `bijakenglish.imat.my` (tiada pautan luar)
 - Mesti sebut harga `RM50`
 - Mesti ada tema variasi (contoh V3: `subtitle` / `ayat demi ayat` / `Mufti Menk` / `perbualan harian`)
+- **Hook V3 mesti mengandungi "English" atau "Inggeris"** (konteks jelas untuk pembaca)
 - Jumlah keseluruhan **≤ 480 aksara** (had Threads 500)
 - Tiada Markdown, tiada emoji, tiada tajuk
 - Tiada kosa kata Indonesia (`bisa`, `enggak`, `gimana`, dll.)
