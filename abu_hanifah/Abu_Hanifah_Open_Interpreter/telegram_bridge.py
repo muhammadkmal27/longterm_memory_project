@@ -91,6 +91,8 @@ class TelegramRemoteBridge:
         if low == "/rollback":
             self._pending_rollback_chats.add(chat_id)
             return "Sila balas /confirm_rollback untuk sahkan pemulihan checkpoint terakhir."
+        if low in {"/snapshot", "/screen", "/skrin"}:
+            msg = "snapshot"
         if low == "/confirm_rollback":
             if chat_id not in self._pending_rollback_chats:
                 return "Tiada permintaan /rollback yang aktif. Taip /rollback dahulu."
@@ -109,7 +111,6 @@ class TelegramRemoteBridge:
 
         reply = await asyncio.to_thread(self.brain.process_command, msg)
         return sanitize_memory_text(reply)
-
     async def process_update(self, session: aiohttp.ClientSession, upd: dict) -> int | None:
         """Process one Telegram update dictionary safely and return next offset."""
         uid = upd.get("update_id")
@@ -117,10 +118,13 @@ class TelegramRemoteBridge:
         chat_id = (msg.get("chat") or {}).get("id")
         text = msg.get("text") or ""
         if isinstance(chat_id, int) and text:
+            if hasattr(self.brain, "last_snapshot_path"):
+                self.brain.last_snapshot_path = None
             reply = await self.handle_message(chat_id, text)
             if reply:
                 await self.send_text(session, chat_id, reply)
-                await self.maybe_send_screenshot(session, chat_id, reply)
+                photo = getattr(self.brain, "last_snapshot_path", None) or reply
+                await self.maybe_send_screenshot(session, chat_id, photo)
         return (int(uid) + 1) if isinstance(uid, int) else None
 
     async def poll_forever(self, stop_event: asyncio.Event | None = None) -> None:

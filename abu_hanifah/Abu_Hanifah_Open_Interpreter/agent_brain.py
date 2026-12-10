@@ -20,6 +20,8 @@ from checkpoint_manager import rollback_last_checkpoint
 from config import BASE_DIR, Settings, build_system_prompt
 from persistent_memory import MemoryManager
 from playwright_launcher import match_plain_chrome_site, open_in_plain_chrome
+from screen_capture import capture_active_screen, encode_image, save_snapshot, to_png_base64
+from vision_helper import describe_screen
 from skill_learner import (
     build_skill_index,
     find_skill_url,
@@ -42,6 +44,13 @@ _SKILL_LIST_RE = re.compile(
 # Alternatif terpanjang didahulukan supaya "kekal" tidak tertinggal dalam tajuk.
 _MEMORY_SAVE_RE = re.compile(
     r"\b(?:simpan\s+memori\s+kekal|simpan\s+dalam\s+memori|simpan\s+memori|rekod\s+memori|ingat\s+ni)\b",
+    re.IGNORECASE,
+)
+
+# Snapshot on demand: tangkap skrin aktif lalu hantar ke DeepSeek vision.
+_SNAPSHOT_RE = re.compile(
+    r"\b(?:snapshot|screenshot|screen\s?shot|tangkap\s*skrin|tengok\s*skrin|lihat\s*skrin|"
+    r"semak\s*skrin|check\s*skrin|skrin\s*saya|apa\s+(?:yang\s+)?(?:ada|nampak)\s+(?:di\s+)?skrin)\b",
     re.IGNORECASE,
 )
 
@@ -85,6 +94,7 @@ class AgentBrain:
         self._exec_lock = threading.Lock()
         self.history: list[dict[str, str]] = []
         self.max_history_turns = 12
+        self.last_snapshot_path: str | None = None
 
     def _patch_python_runner(self, interp) -> None:
         term = getattr(getattr(interp, "computer", None), "terminal", None)
@@ -133,6 +143,10 @@ class AgentBrain:
             reply = self.save_skill(text)
             self.refresh_instructions()
             return reply
+
+        # Snapshot on demand: tangkap skrin aktif -> DeepSeek vision.
+        if _SNAPSHOT_RE.search(lower):
+            return self._handle_snapshot(text)
 
         if any(p in lower for p in ("apa yang awak ingat", "semak memori", "status memori")):
             return self.memory.build_startup_briefing()
@@ -217,6 +231,69 @@ class AgentBrain:
             return msg
 
         return None
+
+    def _snapshot_question(self, text: str) -> str:
+        """Strip trigger words so DeepSeek gets a natural question (or empty = default)."""
+        question = _SNAPSHOT_RE.sub(" ", text or "")
+        question = re.sub(r"[\s,.:;!?\-–—]+", " ", question).strip()
+        # Buang kata ganti/penunjuk yang tinggal selepas trigger ("tengok skrin saya, ...").
+        question = re.sub(
+            r"^(?:(?:tolong|sila|ya|ok|eh|bagi|untuk)\s+)+",
+            "",
+            question,
+            flags=re.IGNORECASE,
+        ).strip()
+        question = re.sub(
+            r"^(?:saya|aku|ni|ini|itu|tu|abuhanifah|abu\s+hanifah)\b[\s,]*",
+            "",
+            question,
+            flags=re.IGNORECASE,
+        ).strip()
+        question = re.sub(
+            r"^(?:(?:sku|nak|mahu)\s+)?(?:tengok|lihat|semak|check|periksa)\s+",
+            "",
+            question,
+            flags=re.IGNORECASE,
+        ).strip()
+        question = question.strip(" ,.:;!?-–—")
+        return question if len(question) >= 3 else ""
+
+    def _handle_snapshot(self, text: str) -> str:
+        """Capture the active monitor and ask DeepSeek vision to describe it."""
+        if not getattr(self.settings, "vision_enabled", True):
+            return "Mod snapshot dimatikan dalam tetapan, Tuan."
+
+        try:
+            image, meta = capture_active_screen(
+                max_width=getattr(self.settings, "snapshot_max_width", 1400)
+            )
+        except Exception as exc:  # noqa: BLE001 - never break the voice loop
+            return f"Maaf Tuan, saya tak dapat tangkap skrin: {exc}"
+
+        b64_image, _webp_raw, mime = encode_image(image)
+        print(
+            f"[Snapshot] monitor={meta.get('monitor')} saiz={meta.get('sent')} "
+            f"format={mime} payload={len(b64_image)//1024}KB "
+            f"soalan='{self._snapshot_question(text) or '(lalai)'}'",
+            flush=True,
+        )
+
+        ok, reply = describe_screen(
+            b64_image, self._snapshot_question(text), self.settings, mime=mime
+        )
+
+        # Simpan PNG untuk Telegram (dan debug). Kegagalan simpan tidak menggagalkan jawapan.
+        self.last_snapshot_path = None
+        try:
+            _b64_png, png_bytes = to_png_base64(image)
+            path = save_snapshot(png_bytes, self.settings.memory_root / "snapshots")
+            self.last_snapshot_path = str(path)
+        except OSError:
+            pass
+
+        if not ok:
+            return f"Maaf Tuan, saya tak dapat baca skrin itu: {reply}"
+        return reply
 
     def _save_skill_from_text(self, text: str, skills_dir) -> str:
         """Extract title/steps from a skill command and persist it as learned skill."""

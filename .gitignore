@@ -26,6 +26,7 @@ memory_store.json
 .checkpoints/
 bot_activity.log
 posts_history.json
+snapshots/
 
 # ============================================================
 # Profil pelayar (mengandungi cookie & sesi log masuk!)

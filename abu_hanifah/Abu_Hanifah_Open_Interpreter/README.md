@@ -77,6 +77,7 @@ Sistem ini menjadikan **Abu Hanifah** — pembantu AI peribadi anda — hidup di
 | **Laman AI/Video (Chrome Biasa)** | *"Buka Gemini"*, *"Buka Claude"*, *"Buka ChatGPT"*, *"Buka Copilot"*, *"Buka Perplexity"*, *"Buka YouTube"*, *"Buka DeepSeek"* — dibuka dalam **Google Chrome biasa** (profil peribadi anda), bukan profil Playwright. |
 | **Laman Perlu Log Masuk (Playwright)** | *"Buka Gmail"*, *"Buka WhatsApp Web"*, *"Buka Telegram Web"*, *"Buka Instagram"*, *"Buka TikTok"* — guna profil Chrome Playwright kekal supaya sesi log masuk dikekalkan. |
 | **Skill Diutamakan** | Jika ada skill yang sepadan, Abu Hanifah **wajib** ikut skill itu — tidak reka langkah sendiri dan tidak membuka KLSE jika tidak diminta. |
+| **Snapshot on Demand (Vision)** | *"Tengok skrin saya"*, *"snapshot"*, *"tangkap skrin"* — tangkap monitor tempat kursor, hantar ke DeepSeek vision, dan terangkan apa yang kelihatan. Berfungsi dalam mod Klasik, Teks, dan Telegram. |
 | **URL Skill Mengatasi Shortcut** | Jika skill anda mengandungi URL, URL itu digunakan walaupun ada laman lalai yang sama nama. Contoh: skill *"Buka DeepSeek API"* (`platform.deepseek.com/usage`) berbeza daripada *"Buka DeepSeek"* (`chat.deepseek.com`) — Abu Hanifah pilih mengikut kata kunci anda. |
 | **Tool `buka_laman` (WebRTC)** | Dalam mod Chrome WebRTC, Gemini menghantar **ayat asal anda** kepada tool ini tanpa menulis semula, supaya skill dan URL anda dihormati. Prompt juga menyenaraikan semua URL skill supaya Gemini tidak meneka. |
 | **Carta Saham Bursa** | *"Buka carta Maybank"* atau *"Buka carta 1155"* — tukar nama/kod kaunter kepada URL carta KLSE yang betul (carik data Bursa secara langsung). |
@@ -325,6 +326,57 @@ Dalam mod Gemini pun, apabila anda suruh "baiki fail ni", Gemini hanya menghanta
 
 > **Kesimpulan:** dalam mod Klasik anda kehilangan kelajuan masa nyata dan keupayaan mencelah dengan suara — tetapi **pendengaran, suara, dan otak DeepSeek kekal sepenuhnya**.
 
+### 7.9 Snapshot on Demand — Vision DeepSeek (Mod Klasik & Teks)
+
+Abu Hanifah boleh **melihat skrin anda** atas permintaan, kemudian menerangkannya dengan suara/teks. Ia menggunakan vision DeepSeek (disahkan berfungsi pada `deepseek-flash` dan `deepseek-chat`).
+
+**Cara guna** — sebut/taip salah satu frasa ini:
+
+| Frasa | Tindakan |
+| :--- | :--- |
+| *"Snapshot"* / *"Tangkap skrin"* | Tangkap skrin aktif, terangkan apa yang kelihatan |
+| *"Tengok skrin saya"* | Sama |
+| *"Tengok skrin saya, ada error tak?"* | Tangkap + jawab soalan spesifik anda |
+| *"Apa yang ada di skrin ni"* | Sama |
+| Telegram: `/snapshot` | Tangkap skrin, hantar teks **dan** gambar ke Telegram |
+
+**Monitor mana yang ditangkap?**
+
+Ia menangkap **monitor tempat kursor tetikus berada** (`sct.monitors` versi Windows API). Jadi pada setup 2 monitor:
+
+- Kursor di monitor kiri → tangkap monitor kiri sahaja
+- Kursor di monitor kanan → tangkap monitor kanan sahaja
+- Hasilnya lebih tajam dan tidak terlalu lebar berbanding gabungan dua skrin
+
+**Aliran teknikal:**
+
+```
+Frasa dikesan  →  EnumDisplayMonitors + GetCursorPos  →  PIL.ImageGrab(bbox)
+      →  resize ke SNAPSHOT_MAX_WIDTH  →  encode WEBP q80 (~70-160 KB)
+      →  DeepSeek vision (thinking disabled)  →  teks Bahasa Melayu
+      →  sistem simpan PNG ke abu_hanifah/snapshots/ (20 terakhir sahaja)
+```
+
+**Tetapan `.env`:**
+
+| Kunci | Lalai | Maksud |
+| :--- | :--- | :--- |
+| `VISION_ENABLED` | `true` | `false` mematikan ciri ini sepenuhnya |
+| `VISION_MODEL` | *(kosong)* | Kosong = guna `DEEPSEEK_MODEL`. Contoh: `deepseek-chat` |
+| `SNAPSHOT_MAX_WIDTH` | `1400` | Lebar maksimum (600–2560). Kecil = lebih pantas |
+
+**Prestasi sebenar (diuji):**
+
+| Format | Saiz lalai | Masa jawab |
+| :--- | :--- | :--- |
+| PNG 1400px | 841 KB | ~33 s |
+| JPEG q85 | 165 KB | ~14 s |
+| **WEBP q80** | **98 KB** | **~8–10 s** |
+
+**Penting — privasi:** tangkapan skrin mengandungi **segala-galanya** yang terpapar, termasuk fail sulit, token, atau mesej peribadi. Fail snapshot disimpan dalam `abu_hanifah/snapshots/` (dikecualikan oleh `.gitignore`, simpan 20 terakhir sahaja), tetapi ia **dihantar ke API DeepSeek**. Set `VISION_ENABLED=false` jika tidak mahu.
+
+**Jika gagal:** jika DeepSeek menolak imej atau tiada kunci, Abu Hanifah beritahu punca sebenar (bukan diam atau mereka jawapan). Jika respons kosong kerana *reasoning* habiskan token, ia mencuba semula dengan had token lebih tinggi secara automatik.
+
 ## 8. Contoh Arahan Sebenar
 
 ### 8.1 Memori & Sesi
@@ -382,7 +434,10 @@ Dalam mod Gemini pun, apabila anda suruh "baiki fail ni", Gemini hanya menghanta
 | *"Antigravity CLI belum dijumpai"* | Pasang `agy` dan log masuk sekali dengan jalankan `agy` di terminal. |
 | *"Akaun Antigravity perlu log masuk"* | Jalankan `agy` di terminal untuk login semula. |
 | Arahan skill buka browser, bukan simpan skill | Dulu berlaku bila ayat mengandungi "buka" + nama laman. Kini dibetulkan — arahan skill diutamakan. Kemas kini kod & mulakan semula pembantu. |
+| *"semak skrin"*? | Hantar terus ke Antigravity (jika kuota ada) atau balas ralat bila kuota habis. |
 | Kata "sudah disimpan" tapi tiada fail skill | Dalam mod Chrome WebRTC, Gemini kini ada tool `simpan_skill` + jaring keselamatan automatik pada akhir giliran. Mulakan semula pembantu suara selepas kemas kini. |
+| "Tengok skrin" tapi tiada respons | Semak `VISION_ENABLED=true`, `DEEPSEEK_API_KEY` sah, dan sambungan internet. Sistem akan beritahu punca sebenar jika gagal. |
+| Snapshot lambat (>20s) | Turunkan `SNAPSHOT_MAX_WIDTH` (cth 1100) — payload lebih kecil, jawapan lebih pantas. |
 | "Buka Gemini" tapi KLSE Screener terbuka | Dulu berlaku kerana "gemini" tidak dikenali. Kini Gemini/Claude/ChatGPT dibuka dalam **Chrome biasa**, Gmail/WhatsApp kekal Playwright. Mulakan semula pembantu suara. |
 | Abu Hanifah tak ikut skill | Prompt kini mewajibkan keutamaan skill + larangan buka KLSE jika tidak diminta. Pastikan fail skill ada dalam `abu_hanifah/skills`. |
 | Dua skill nama sama (cth DeepSeek vs DeepSeek API) tapi URL salah dibuka | Skill kini mengatasi shortcut lalai. Pastikan URL ditulis dalam fail skill; sebut kata kunci pembeza (cth "api"). Mulakan semula pembantu. |
