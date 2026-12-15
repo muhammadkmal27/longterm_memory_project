@@ -14,6 +14,7 @@ Tugasan alternatif (jika laluan berubah selepas kemas kini):
 `shell:AppsFolder\5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App`
 
 ## Nota
+- Jika proses `WhatsApp.Root.exe` masih hidup di Task Manager tetapi tiada tetingkap (tersangkut), Abu Hanifah akan **matikan proses itu dahulu** (`taskkill /F /T /PID`) dan kemudian buka semula aplikasi. Ini membetulkan kes "buka whatsapp tapi tak terbuka".
 - Jangan keliru dengan WhatsApp Web (`https://web.whatsapp.com/`) dalam browser Chrome/Playwright.
 - Jika Tuan menyebut "whatsapp web" atau "buka whatsapp dalam browser", barulah guna pelayar.
 - Jika Tuan menyebut "whatsapp" sahaja atau "whatsapp desktop", guna aplikasi desktop ini.

@@ -153,7 +153,9 @@ def find_skill_desktop_app(query: str, skills_dir: Path) -> tuple[str, str] | No
         except OSError:
             continue
 
-        targets = _EXE_PATH_RE.findall(body) or _APPSFOLDER_RE.findall(body)
+        # AppsFolder id (MSIX/Store) diutamakan: melancarkan .exe terus dari
+        # WindowsApps sering gagal ("Access is denied") atau tersangkut tanpa tetingkap.
+        targets = _APPSFOLDER_RE.findall(body) or _EXE_PATH_RE.findall(body)
         if not targets:
             continue
 

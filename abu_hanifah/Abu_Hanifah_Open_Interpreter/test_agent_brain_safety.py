@@ -690,7 +690,10 @@ class TestAgentBrainSafety(unittest.TestCase):
         from desktop_launcher import is_appsfolder_target, launch_desktop_app
 
         self.assertTrue(is_appsfolder_target("shell:AppsFolder\\Pkg_cv1!App"))
-        with patch("desktop_launcher.subprocess.Popen") as popen:
+        with (
+            patch("desktop_launcher.subprocess.Popen") as popen,
+            patch("desktop_launcher.restart_if_hidden", return_value=False),
+        ):
             ok, _msg = launch_desktop_app("shell:AppsFolder\\Pkg_cv1!App")
         self.assertTrue(ok)
         popen.assert_called_once()
@@ -698,11 +701,61 @@ class TestAgentBrainSafety(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             exe = Path(td) / "dummy.exe"
             exe.write_bytes(b"MZ")
-            with patch("desktop_launcher.os.startfile", create=True) as startfile:
+            with (
+                patch("desktop_launcher.os.startfile", create=True) as startfile,
+                patch("desktop_launcher.restart_if_hidden", return_value=False),
+            ):
                 ok, msg = launch_desktop_app(str(exe))
             self.assertTrue(ok)
             self.assertIn("dummy.exe", msg)
             startfile.assert_called_once_with(str(exe))
+
+    def test_desktop_launcher_kills_hidden_process_then_reopens(self) -> None:
+        """Stuck background app (no window) must be killed before relaunch."""
+        from desktop_launcher import launch_desktop_app, restart_if_hidden, _find_hidden_processes
+
+        exe = r"C:\Program Files\WindowsApps\Paket\WhatsApp.Root.exe"
+        with (
+            patch("desktop_launcher.is_appsfolder_target", return_value=False),
+            patch("desktop_launcher._find_hidden_processes", return_value=[8864]) as find,
+            patch("desktop_launcher._pid_alive", return_value=False),
+        ):
+            self.assertTrue(restart_if_hidden(exe))
+            find.assert_called_once_with("WhatsApp.Root.exe")
+        # Proses dengan tetingkap (handle != 0) tidak dibunuh.
+        with patch("desktop_launcher._find_hidden_processes", return_value=[]):
+            self.assertFalse(restart_if_hidden(exe))
+
+        with (
+            patch("desktop_launcher.os.path.isfile", return_value=True),
+            patch("desktop_launcher.restart_if_hidden", return_value=True) as restart,
+            patch("desktop_launcher.os.startfile", create=True) as startfile,
+        ):
+            ok, msg = launch_desktop_app(exe)
+        self.assertTrue(ok)
+        restart.assert_called_once_with(exe)
+        startfile.assert_called_once_with(exe)
+        self.assertIn("semula", msg)
+
+        # AppsFolder (MSIX/Store) juga restart proses tersangkut ikut nama pakej.
+        with (
+            patch("desktop_launcher.is_appsfolder_target", return_value=True),
+            patch("desktop_launcher._find_hidden_processes", return_value=[8864]) as find,
+            patch("desktop_launcher._pid_alive", return_value=False),
+        ):
+            self.assertTrue(
+                restart_if_hidden("shell:AppsFolder\\5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App")
+            )
+            find.assert_called_once_with("5319275A.WhatsAppDesktop_cv1g1gvanyjgm")
+
+        # Nama pakej dipadankan ikut publisherHash dalam laluan WindowsApps.
+        with patch("desktop_launcher.subprocess.run") as run:
+            run.return_value = SimpleNamespace(stdout="", stderr="")
+            self.assertEqual(
+                _find_hidden_processes("5319275A.WhatsAppDesktop_cv1g1gvanyjgm"), []
+            )
+        ps_cmd = run.call_args[0][0][-1]
+        self.assertIn("*cv1g1gvanyjgm*", ps_cmd)
 
     def test_heavy_task_falls_back_to_deepseek_when_agy_exhausted(self) -> None:
         """Quota/auth failures from Antigravity CLI must fall back to DeepSeek."""
