@@ -115,6 +115,60 @@ def list_skills(skills_dir: Path) -> list[str]:
     return sorted(p.stem for p in root.glob("*.md") if p.is_file())
 
 
+_WEB_HINT_RE = re.compile(r"\b(?:web|browser|pelayar|laman|website|online|chrome)\b", re.IGNORECASE)
+# Laluan Windows boleh mengandungi ruang (cth "C:\Program Files\...").
+_EXE_PATH_RE = re.compile(r"([A-Za-z]:\\[^\n\r\"'<>|`]+?\.exe)", re.IGNORECASE)
+_APPSFOLDER_RE = re.compile(r"(shell:AppsFolder\\[^\s\"'`<>|]+!App)", re.IGNORECASE)
+_APP_NOISE = frozenset({"aplikasi", "app", "program", "software"})
+
+
+def find_skill_desktop_app(query: str, skills_dir: Path) -> tuple[str, str] | None:
+    """Return (launch_target, skill_title) for a saved desktop-app skill.
+
+    Examples:
+      "buka whatsapp"          -> skill "Buka WhatsApp Desktop" -> path to .exe
+      "buka aplikasi whatsapp" -> same
+      "buka whatsapp web"      -> None (web is a browser request, not desktop)
+    """
+    root = Path(skills_dir)
+    if not root.is_dir():
+        return None
+    if _WEB_HINT_RE.search(query or ""):
+        return None
+
+    tokens = {t for t in _skill_tokens(query) if t not in _APP_NOISE}
+    if not tokens:
+        return None
+
+    best: tuple[tuple[int, int], str, str] | None = None
+    for path in sorted(root.glob("*.md")):
+        if not path.is_file():
+            continue
+        try:
+            body = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+
+        targets = _EXE_PATH_RE.findall(body) or _APPSFOLDER_RE.findall(body)
+        if not targets:
+            continue
+
+        title = next(
+            (ln[2:].strip() for ln in body.splitlines() if ln.startswith("# ")),
+            path.stem,
+        )
+        title_tokens = set(_skill_tokens(f"{path.stem} {title}"))
+        if not tokens.issubset(title_tokens):
+            continue
+
+        extras = len(title_tokens - tokens)
+        rank = (-len(tokens & title_tokens), extras)
+        if best is None or rank < best[0]:
+            best = (rank, targets[0].strip(), title)
+
+    return (best[1], best[2]) if best else None
+
+
 def load_relevant_skills(query: str, skills_dir: Path, max_chars: int = 1600) -> str:
     """Return excerpts of matching skills in skills_dir relevant to user query."""
     root = Path(skills_dir)

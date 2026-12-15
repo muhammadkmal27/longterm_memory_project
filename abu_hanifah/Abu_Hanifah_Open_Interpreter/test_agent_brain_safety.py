@@ -593,6 +593,79 @@ class TestAgentBrainSafety(unittest.TestCase):
             self.assertEqual(brain.process_command("t"), "Dipadam.")
             self.assertIsNone(brain._pending_confirmation_cmd)
 
+    def test_desktop_app_skill_overrides_browser_shortcut(self) -> None:
+        """'buka whatsapp' must launch WhatsApp Desktop, not WhatsApp Web."""
+        from desktop_launcher import launch_desktop_app
+        from skill_learner import find_skill_desktop_app
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            cfg = _make_settings(root)
+            skills = cfg.memory_root / "skills"
+            skills.mkdir(parents=True, exist_ok=True)
+            (skills / "learned-buka-whatsapp-desktop.md").write_text(
+                "# Skill Dipelajari: Buka WhatsApp Desktop\n\n"
+                "Laluan: `C:\\Program Files\\WindowsApps\\Paket_1.0_x64__abc\\WhatsApp.Root.exe`\n"
+                "Nota: jangan guna WhatsApp Web dalam browser.\n",
+                encoding="utf-8",
+            )
+
+            hit = find_skill_desktop_app("buka whatsapp", skills)
+            self.assertIsNotNone(hit)
+            self.assertTrue(hit[0].lower().endswith("whatsapp.root.exe"))
+            # Permintaan web dikecualikan daripada laluan desktop.
+            self.assertIsNone(find_skill_desktop_app("buka whatsapp web", skills))
+            self.assertIsNone(find_skill_desktop_app("buka whatsapp dalam browser", skills))
+
+            mm = MemoryManager(cfg.memory_root, cfg.local_memory_file)
+            bridge = AntigravityBridge(cfg.memory_root, cfg.workspace_root)
+            brain = AgentBrain(cfg, mm, bridge)
+
+            with (
+                patch("agent_brain.launch_desktop_app") as app_mock,
+                patch("agent_brain.open_in_plain_chrome") as plain_mock,
+                patch.object(bridge, "launch_local_system") as pw_mock,
+            ):
+                app_mock.return_value = (True, "dibuka desktop")
+                brain._handle_memory_or_shortcut("buka whatsapp")
+            app_mock.assert_called_once()
+            plain_mock.assert_not_called()
+            pw_mock.assert_not_called()
+
+            # Permintaan web kekal melalui Playwright (profil log masuk).
+            with (
+                patch("agent_brain.launch_desktop_app") as app_mock2,
+                patch.object(bridge, "launch_local_system") as pw_mock2,
+            ):
+                pw_mock2.return_value.message = "dibuka web"
+                brain._handle_memory_or_shortcut("buka whatsapp web")
+            app_mock2.assert_not_called()
+            pw_mock2.assert_called_once_with("playwright_saham", target_url="https://web.whatsapp.com/")
+
+        ok, msg = launch_desktop_app(r"C:\tidak\wujud\app.exe")
+        self.assertFalse(ok)
+        self.assertIn("tidak dijumpai", msg)
+        ok2, msg2 = launch_desktop_app("")
+        self.assertFalse(ok2)
+
+    def test_desktop_launcher_handles_appsfolder_and_missing_path(self) -> None:
+        from desktop_launcher import is_appsfolder_target, launch_desktop_app
+
+        self.assertTrue(is_appsfolder_target("shell:AppsFolder\\Pkg_cv1!App"))
+        with patch("desktop_launcher.subprocess.Popen") as popen:
+            ok, _msg = launch_desktop_app("shell:AppsFolder\\Pkg_cv1!App")
+        self.assertTrue(ok)
+        popen.assert_called_once()
+
+        with tempfile.TemporaryDirectory() as td:
+            exe = Path(td) / "dummy.exe"
+            exe.write_bytes(b"MZ")
+            with patch("desktop_launcher.os.startfile", create=True) as startfile:
+                ok, msg = launch_desktop_app(str(exe))
+            self.assertTrue(ok)
+            self.assertIn("dummy.exe", msg)
+            startfile.assert_called_once_with(str(exe))
+
     def test_heavy_task_falls_back_to_deepseek_when_agy_exhausted(self) -> None:
         """Quota/auth failures from Antigravity CLI must fall back to DeepSeek."""
         with tempfile.TemporaryDirectory() as td:

@@ -19,11 +19,13 @@ from brain_helpers import (
 from checkpoint_manager import rollback_last_checkpoint
 from config import BASE_DIR, Settings, build_system_prompt
 from persistent_memory import MemoryManager
+from desktop_launcher import launch_desktop_app
 from playwright_launcher import match_plain_chrome_site, open_in_plain_chrome
 from screen_capture import capture_active_screen, encode_image, save_snapshot, to_png_base64
 from vision_helper import describe_screen
 from skill_learner import (
     build_skill_index,
+    find_skill_desktop_app,
     find_skill_url,
     list_skills,
     load_relevant_skills,
@@ -189,6 +191,15 @@ class AgentBrain:
         if explicit_url and open_verb:
             _ok, url_msg = open_in_plain_chrome(explicit_url.group(0).rstrip(".,;)"))
             return url_msg
+
+        # Skill aplikasi DESKTOP (cth "buka whatsapp" -> WhatsApp Desktop .exe).
+        # Mesti sebelum semakan URL & pengesan Playwright, yang akan memilih WhatsApp Web.
+        if not _SKILL_SAVE_RE.search(lower) and open_verb:
+            app_hit = find_skill_desktop_app(text, skills_dir)
+            if app_hit:
+                app_target, _app_title = app_hit
+                _ok, app_msg = launch_desktop_app(app_target)
+                return app_msg
 
         # Skill Tuan yang mengandungi URL mengatasi shortcut lalai.
         # Contoh: "buka api deepseek" -> platform.deepseek.com/usage (bukan chat).

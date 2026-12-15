@@ -75,6 +75,7 @@ Sistem ini menjadikan **Abu Hanifah** — pembantu AI peribadi anda — hidup di
 | **Automasi Threads** | *"Iklan Threads variasi 2"* → siarkan iklan terus. *"Jalankan kempen Threads"* → kempen automatik setiap 1 jam. |
 | **Buka Pelayar Chrome Playwright** | *"Buka Gmail"*, *"Buka TradingView"*, *"Buka KLSE Screener"* — buka/lamakan semula profil Chrome kekal dengan CDP (port `9222` saham, `9223` Threads). |
 | **Laman AI/Video (Chrome Biasa)** | *"Buka Gemini"*, *"Buka Claude"*, *"Buka ChatGPT"*, *"Buka Copilot"*, *"Buka Perplexity"*, *"Buka YouTube"*, *"Buka DeepSeek"* — dibuka dalam **Google Chrome biasa** (profil peribadi anda), bukan profil Playwright. |
+| **Aplikasi Desktop (Skill .exe)** | *"Buka WhatsApp"*, *"Buka Telegram"* — jika ada skill yang menyimpan laluan `.exe` atau `shell:AppsFolder\...!App`, aplikasi desktop dilancarkan. *"Buka WhatsApp web"* tetap guna pelayar. |
 | **Laman Perlu Log Masuk (Playwright)** | *"Buka Gmail"*, *"Buka WhatsApp Web"*, *"Buka Telegram Web"*, *"Buka Instagram"*, *"Buka TikTok"* — guna profil Chrome Playwright kekal supaya sesi log masuk dikekalkan. |
 | **Skill Diutamakan** | Jika ada skill yang sepadan, Abu Hanifah **wajib** ikut skill itu — tidak reka langkah sendiri dan tidak membuka KLSE jika tidak diminta. |
 | **Snapshot on Demand (Vision)** | *"Tengok skrin saya"*, *"snapshot"*, *"tangkap skrin"* — tangkap monitor tempat kursor, hantar ke DeepSeek vision, dan terangkan apa yang kelihatan. Berfungsi dalam mod Klasik, Teks, dan Telegram. |
@@ -439,6 +440,7 @@ Frasa dikesan  →  EnumDisplayMonitors + GetCursorPos  →  PIL.ImageGrab(bbox)
 | "Tengok skrin" tapi tiada respons | Semak `VISION_ENABLED=true`, `DEEPSEEK_API_KEY` sah, dan sambungan internet. Sistem akan beritahu punca sebenar jika gagal. |
 | Snapshot lambat (>20s) | Turunkan `SNAPSHOT_MAX_WIDTH` (cth 1100) — payload lebih kecil, jawapan lebih pantas. |
 | "Buka Gemini" tapi KLSE Screener terbuka | Dulu berlaku kerana "gemini" tidak dikenali. Kini Gemini/Claude/ChatGPT dibuka dalam **Chrome biasa**, Gmail/WhatsApp kekal Playwright. Mulakan semula pembantu suara. |
+| "Buka WhatsApp" tapi WhatsApp Web terbuka | Skill perlukan laluan `.exe` yang sah. Kini skill desktop diutamakan sebelum Playwright, dan ujian mengesahkan `os.path.isfile` pada laluan tersebut. Kemas kini skill jika versi aplikasi bertukar. |
 | Abu Hanifah tak ikut skill | Prompt kini mewajibkan keutamaan skill + larangan buka KLSE jika tidak diminta. Pastikan fail skill ada dalam `abu_hanifah/skills`. |
 | Dua skill nama sama (cth DeepSeek vs DeepSeek API) tapi URL salah dibuka | Skill kini mengatasi shortcut lalai. Pastikan URL ditulis dalam fail skill; sebut kata kunci pembeza (cth "api"). Mulakan semula pembantu. |
 | Masih buka laman salah walaupun skill betul | Gemini mungkin menulis semula arahan. Kini tool `buka_laman` menghantar ayat asal + URL eksplisit diutamakan. Mulakan semula pembantu suara (wajib). |
