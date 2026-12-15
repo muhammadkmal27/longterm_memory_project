@@ -50,6 +50,10 @@ _QUERY_STOPWORDS = frozenset({
     "website", "laman", "web", "page", "tab", "baru", "baharu", "ini", "itu", "yang",
     "untuk", "dan", "atau", "di", "ke", "dalam", "pada", "ya", "ok", "abuhanifah",
     "abu", "hanifah",
+    # Kata pengisi percakapan — bukan sebahagian nama aplikasi.
+    "boleh", "bolehkah", "tak", "tidak", "ke", "kah", "cuba", "sekali", "lagi",
+    "balik", "semula", "dapat", "mau", "please", "again", "kembali", "proses",
+    "matikan", "hidupkan", "jalankan", "app", "aplikasi", "program", "software",
 })
 
 
@@ -170,29 +174,44 @@ def find_skill_desktop_app(query: str, skills_dir: Path) -> tuple[str, str] | No
 
 
 def load_relevant_skills(query: str, skills_dir: Path, max_chars: int = 1600) -> str:
-    """Return excerpts of matching skills in skills_dir relevant to user query."""
+    """Return FULL contents of matching skills so the AI always follows them.
+
+    Matching ignores conversational filler ("boleh tak", "sekali lagi", "tolong")
+    and weighs title matches higher than body matches.
+    """
     root = Path(skills_dir)
     if not root.is_dir():
         return ""
-    tokens = {w for w in re.findall(r"[a-z0-9]{3,}", (query or "").lower()) if w not in {"saya", "tolong", "buat", "atau", "yang", "untuk"}}
+    tokens = set(_skill_tokens(query))
     if not tokens:
         return ""
+
     matched: list[tuple[int, str, str]] = []
     for path in sorted(root.glob("*.md")):
         try:
             body = path.read_text(encoding="utf-8", errors="replace")
         except OSError:
             continue
-        hay = (path.stem + "\n" + body[:800]).lower()
-        score = sum(1 for t in tokens if t in hay)
-        if score > 0:
-            matched.append((score, path.name, sanitize_memory_text(body[:650].strip())))
+        title = next((ln[2:].strip() for ln in body.splitlines() if ln.startswith("# ")), path.stem)
+        title_tokens = set(_skill_tokens(f"{path.stem} {title}"))
+        body_lower = body.lower()
+
+        title_hits = len(tokens & title_tokens)
+        body_hits = sum(1 for t in tokens if t in body_lower)
+        if not (title_hits or body_hits):
+            continue
+        score = title_hits * 3 + body_hits
+        matched.append((score, path.name, sanitize_memory_text(body.strip())))
+
     matched.sort(key=lambda item: (-item[0], item[1]))
     parts: list[str] = []
     total = 0
-    for _, name, snippet in matched[:3]:
-        block = f"### Skill: {name}\n{snippet}"
+    for _, name, body in matched[:4]:
+        block = f"### Skill: {name}\n{body}"
         if total + len(block) > max_chars:
+            remaining = max_chars - total
+            if remaining > 200:
+                parts.append(block[:remaining].rstrip())
             break
         parts.append(block)
         total += len(block)

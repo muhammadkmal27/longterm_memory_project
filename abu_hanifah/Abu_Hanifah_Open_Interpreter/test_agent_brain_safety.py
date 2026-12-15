@@ -593,6 +593,44 @@ class TestAgentBrainSafety(unittest.TestCase):
             self.assertEqual(brain.process_command("t"), "Dipadam.")
             self.assertIsNone(brain._pending_confirmation_cmd)
 
+    def test_filler_words_do_not_break_skill_routing(self) -> None:
+        """'boleh tak buka whatsapp?' etc. must still route to the desktop skill."""
+        from skill_learner import find_skill_desktop_app, find_skill_url, load_relevant_skills
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            cfg = _make_settings(root)
+            skills = cfg.memory_root / "skills"
+            skills.mkdir(parents=True, exist_ok=True)
+            (skills / "learned-buka-whatsapp-desktop.md").write_text(
+                "# Skill Dipelajari: Buka WhatsApp Desktop\n\n"
+                "Laluan: `C:\\Program Files\\WindowsApps\\Paket_1.0_x64__abc\\WhatsApp.Root.exe`\n",
+                encoding="utf-8",
+            )
+            (skills / "learned-buka-fcc.md").write_text(
+                "# Skill Dipelajari: Buka FCC (freeCodeCamp)\n\nURL: https://www.freecodecamp.org/\n",
+                encoding="utf-8",
+            )
+
+            for phrase in (
+                "boleh tak buka whatsapp?",
+                "boleh ke buka whatsapp",
+                "Sekali lagi buka WhatsApp.",
+                "cuba buka whatsapp",
+                "Matikan proses WhatsApp dan buka semula WhatsApp Desktop",
+            ):
+                self.assertIsNotNone(find_skill_desktop_app(phrase, skills), phrase)
+
+            self.assertIsNone(find_skill_desktop_app("buka whatsapp web", skills))
+            self.assertEqual(
+                find_skill_url("boleh tak buka fcc?", skills)[0],
+                "https://www.freecodecamp.org/",
+            )
+
+            ctx = load_relevant_skills("boleh tak buka whatsapp?", skills, max_chars=2000)
+            self.assertIn("WhatsApp Desktop", ctx)
+            self.assertIn("WhatsApp.Root.exe", ctx)  # kandungan penuh, bukan ringkasan
+
     def test_desktop_app_skill_overrides_browser_shortcut(self) -> None:
         """'buka whatsapp' must launch WhatsApp Desktop, not WhatsApp Web."""
         from desktop_launcher import launch_desktop_app

@@ -441,16 +441,19 @@ class AgentBrain:
             with self._exec_lock:
                 interp = self._get_interpreter()
                 skills_dir = self.settings.memory_root / "skills"
-                skill_ctx = load_relevant_skills(command, skills_dir, max_chars=1800)
+                skill_ctx = load_relevant_skills(command, skills_dir, max_chars=2400)
                 if not skill_ctx:
                     # Tiada padanan kata kunci — beri indeks penuh supaya AI tetap sedar
                     # semua skill yang pernah direkod.
                     skill_ctx = build_skill_index(skills_dir)
                 else:
                     skill_ctx = (
-                        "ARAHAN WAJIB: IKUT skill di bawah sepenuhnya. Jangan reka langkah "
-                        "sendiri dan jangan guna lalai lain (contoh: jangan buka KLSE Screener "
-                        "jika skill tidak menyatakannya).\n\n" + skill_ctx
+                        "ARAHAN WAJIB: SKILL TUAN DI BAWAH MESTI DIIKUT SEPENUHNYA.\n"
+                        "- Guna langkah, laluan fail, URL, dan nama aplikasi TEPAT seperti dalam skill.\n"
+                        "- JANGAN reka langkah sendiri dan JANGAN guna lalai lain "
+                        "(contoh: jangan buka KLSE Screener atau WhatsApp Web jika skill tidak menyatakannya).\n"
+                        "- Jika skill menyebut aplikasi desktop (.exe / shell:AppsFolder), buka aplikasi itu "
+                        "dan BUKAN laman web.\n\n" + skill_ctx
                     )
                 full_cmd = f"[Rujukan Skill]\n{skill_ctx}\n\n[Arahan Tuan]\n{command}" if skill_ctx else command
                 raw = interp.chat(full_cmd, display=False, stream=False)
