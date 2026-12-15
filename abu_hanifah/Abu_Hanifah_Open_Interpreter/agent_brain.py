@@ -21,6 +21,7 @@ from config import BASE_DIR, Settings, build_system_prompt
 from persistent_memory import MemoryManager
 from desktop_launcher import launch_desktop_app
 from playwright_launcher import match_plain_chrome_site, open_in_plain_chrome
+from research_helper import extract_research_query, is_research_request, run_research
 from screen_capture import capture_active_screen, encode_image, save_snapshot, to_png_base64
 from vision_helper import describe_screen
 from skill_learner import (
@@ -160,6 +161,10 @@ class AgentBrain:
             return f"Skill sedia ada: {', '.join(names)}." if names else "Belum ada skill direkodkan."
         if _SKILL_SAVE_RE.search(lower):
             return self._save_skill_from_text(text, skills_dir)
+
+        # Research web senyap (headless): carian + rumusan tanpa buka tetingkap.
+        if is_research_request(text):
+            return self._handle_research(text)
 
         if any(p in lower for p in ("status antigravity", "semak sambungan antigravity", "semak antigravity cli", "connect dengan antigravity cli", "sambung dengan antigravity cli")):
             caps = self.bridge.check_capabilities()
@@ -305,6 +310,23 @@ class AgentBrain:
         if not ok:
             return f"Maaf Tuan, saya tak dapat baca skrin itu: {reply}"
         return reply
+
+    def _handle_research(self, text: str) -> str:
+        """Cari web secara headless, baca beberapa laman, dan rumuskan."""
+        if not getattr(self.settings, "research_enabled", True):
+            return "Mod research dimatikan dalam tetapan, Tuan."
+        query = extract_research_query(text)
+        if len(query) < 2:
+            return (
+                "Apa topik yang Tuan mahu saya research? "
+                "Contoh: 'research cara kerja panel solar'."
+            )
+        ok, reply = run_research(
+            query,
+            self.settings,
+            max_sources=getattr(self.settings, "research_max_sources", 3),
+        )
+        return reply if ok else f"Maaf Tuan, {reply}"
 
     def _save_skill_from_text(self, text: str, skills_dir) -> str:
         """Extract title/steps from a skill command and persist it as learned skill."""

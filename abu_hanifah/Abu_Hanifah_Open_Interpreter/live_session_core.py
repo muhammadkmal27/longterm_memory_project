@@ -18,7 +18,7 @@ from live_audio_io import build_live_tools, is_duplicate_tool_call, tool_call_ke
 from persistent_memory import MemoryManager
 
 ACK_WAIT_TEXT = "Baik Tuan, tunggu sebentar ya, saya sedang jalankan. "
-ACK_TOOLS = frozenset({"kawal_komputer_atau_sistem", "hantar_ke_antigravity", "buka_laman"})
+ACK_TOOLS = frozenset({"kawal_komputer_atau_sistem", "hantar_ke_antigravity", "buka_laman", "research_web"})
 SKILL_TOOL_NAMES = frozenset({"simpan_skill", "simpan_memori_kekal"})
 
 _SKILL_INTENT_RE = re.compile(
@@ -122,6 +122,10 @@ def build_live_config(
         "Contoh SALAH: menukar kepada 'buka https://api.deepseek.com' atau 'buka deepseek chat'. "
         "JIKA Tuan meminta tugas ringan lain (status/watchlist/harga/nota), "
         "panggil `kawal_komputer_atau_sistem` SEKALI sahaja. "
+        "JIKA Tuan berkata 'research ...', 'kaji ...', 'cari maklumat ...', 'google ...', atau 'search ...', "
+        "WAJIB panggil `research_web` SEKALI dengan medan topik berisi topik Tuan — "
+        "tool ini mencari secara SENYAP (headless) tanpa membuka tetingkap pelayar. "
+        "Selepas hasil diterima, sampaikan rumusan dalam Bahasa Melayu Malaysia yang ringkas. "
         "JIKA Tuan berkata 'simpan memori', 'ingat ni', 'buat skill', 'simpan skill', 'ajar skill', 'rekod skill', "
         "atau memberi apa-apa arahan yang perlu diingati selama-lamanya, WAJIB panggil `simpan_skill` SEKALI sahaja. "
         "JIKA Tuan meminta tugas berat (baiki kod banyak fail, bina fitur, audit, baca/balas komen Threads, isi borang web rumit, analisa screenshot carta TradingView), panggil `hantar_ke_antigravity` SEKALI sahaja — "
@@ -175,6 +179,11 @@ def _run_tool_sync(name: str, args: dict, brain: AgentBrain, memory: MemoryManag
         saved = brain.save_skill(note)
         memory.record_turn(f"simpan skill: {note}", saved)
         return saved
+    if name == "research_web":
+        topik = str(args.get("topik") or args.get("soalan") or args.get("arahan") or "").strip()
+        if not topik:
+            return "Tiada topik research dinyatakan, Tuan."
+        return brain.process_command(f"research {topik}")
     if name == "hantar_ke_antigravity":
         return bridge.send_to_antigravity(str(args.get("arahan", ""))).message
     return f"Fungsi '{name}' tidak dikenali."

@@ -81,6 +81,7 @@ class TestGeminiLiveClient(unittest.TestCase):
                 "buka_laman",
                 "simpan_skill",
                 "simpan_memori_kekal",
+                "research_web",
                 "hantar_ke_antigravity",
             ],
         )

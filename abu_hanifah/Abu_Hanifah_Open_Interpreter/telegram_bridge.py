@@ -93,6 +93,8 @@ class TelegramRemoteBridge:
             return "Sila balas /confirm_rollback untuk sahkan pemulihan checkpoint terakhir."
         if low in {"/snapshot", "/screen", "/skrin"}:
             msg = "snapshot"
+        if low.startswith("/research "):
+            msg = f"research {msg[10:].strip()}"
         if low == "/confirm_rollback":
             if chat_id not in self._pending_rollback_chats:
                 return "Tiada permintaan /rollback yang aktif. Taip /rollback dahulu."

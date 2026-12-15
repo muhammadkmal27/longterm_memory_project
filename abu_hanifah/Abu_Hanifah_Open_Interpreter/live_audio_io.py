@@ -170,6 +170,23 @@ def build_live_tools() -> list[types.Tool]:
                     ),
                 ),
                 types.FunctionDeclaration(
+                    name="research_web",
+                    behavior=types.Behavior.NON_BLOCKING,
+                    description=(
+                        "Cari maklumat di Google/pelbagai laman web secara SENYAP (headless, tanpa buka tetingkap "
+                        "atau mengganggu skrin Tuan), baca sumber, dan pulangkan rumusan. "
+                        "WAJIB panggil tool ini bila Tuan berkata 'research ...', 'kaji ...', 'cari maklumat ...', "
+                        "'google ...', atau 'search ...'. Hantar topik Tuan seperti didengar."
+                    ),
+                    parameters=types.Schema(
+                        type="OBJECT",
+                        properties={
+                            "topik": str_s("Topik atau soalan yang Tuan mahu di-research, contoh: 'cara kerja solar panel'"),
+                        },
+                        required=["topik"],
+                    ),
+                ),
+                types.FunctionDeclaration(
                     name="hantar_ke_antigravity",
                     behavior=types.Behavior.NON_BLOCKING,
                     description=(

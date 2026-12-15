@@ -56,6 +56,8 @@ class Settings:
     vision_enabled: bool = True
     vision_model: str = ""
     snapshot_max_width: int = 1400
+    research_enabled: bool = True
+    research_max_sources: int = 3
 
 
 def _parse_int_tuple(raw: str) -> tuple[int, ...]:
@@ -111,6 +113,8 @@ def load_settings(env_path: Path | None = None) -> Settings:
         vision_enabled=_parse_bool(os.getenv("VISION_ENABLED", "true"), default=True),
         vision_model=os.getenv("VISION_MODEL", "").strip(),
         snapshot_max_width=max(600, min(2560, int(os.getenv("SNAPSHOT_MAX_WIDTH", "1400") or 1400))),
+        research_enabled=_parse_bool(os.getenv("RESEARCH_ENABLED", "true"), default=True),
+        research_max_sources=max(1, min(5, int(os.getenv("RESEARCH_MAX_SOURCES", "3") or 3))),
     )
 
 

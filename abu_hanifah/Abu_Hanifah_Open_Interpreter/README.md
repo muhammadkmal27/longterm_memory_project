@@ -79,6 +79,7 @@ Sistem ini menjadikan **Abu Hanifah** — pembantu AI peribadi anda — hidup di
 | **Laman Perlu Log Masuk (Playwright)** | *"Buka Gmail"*, *"Buka WhatsApp Web"*, *"Buka Telegram Web"*, *"Buka Instagram"*, *"Buka TikTok"* — guna profil Chrome Playwright kekal supaya sesi log masuk dikekalkan. |
 | **Skill Diutamakan** | Jika ada skill yang sepadan, Abu Hanifah **wajib** ikut skill itu — tidak reka langkah sendiri dan tidak membuka KLSE jika tidak diminta. Kata pengisi seperti *"boleh tak"*, *"cuba"*, *"sekali lagi"* tidak lagi memutuskan padanan skill. |
 | **Snapshot on Demand (Vision)** | *"Tengok skrin saya"*, *"snapshot"*, *"tangkap skrin"* — tangkap monitor tempat kursor, hantar ke DeepSeek vision, dan terangkan apa yang kelihatan. Berfungsi dalam mod Klasik, Teks, dan Telegram. |
+| **Research Web Senyap (Headless)** | *"Research cara kerja panel solar"*, *"Kaji ..."*, *"Cari maklumat ..."*, *"Google ..."* — Abu Hanifah cari di DuckDuckGo/Google, baca beberapa laman web, dan beri rumusan Bahasa Melayu **tanpa membuka tetingkap pelayar** (skrin anda tidak terganggu). Berfungsi dalam semua mod (Klasik, Teks, WebRTC, Telegram `/research`). |
 | **URL Skill Mengatasi Shortcut** | Jika skill anda mengandungi URL, URL itu digunakan walaupun ada laman lalai yang sama nama. Contoh: skill *"Buka DeepSeek API"* (`platform.deepseek.com/usage`) berbeza daripada *"Buka DeepSeek"* (`chat.deepseek.com`) — Abu Hanifah pilih mengikut kata kunci anda. |
 | **Tool `buka_laman` (WebRTC)** | Dalam mod Chrome WebRTC, Gemini menghantar **ayat asal anda** kepada tool ini tanpa menulis semula, supaya skill dan URL anda dihormati. Prompt juga menyenaraikan semua URL skill supaya Gemini tidak meneka. |
 | **Carta Saham Bursa** | *"Buka carta Maybank"* atau *"Buka carta 1155"* — tukar nama/kod kaunter kepada URL carta KLSE yang betul (carik data Bursa secara langsung). |
@@ -377,6 +378,52 @@ Frasa dikesan  →  EnumDisplayMonitors + GetCursorPos  →  PIL.ImageGrab(bbox)
 **Penting — privasi:** tangkapan skrin mengandungi **segala-galanya** yang terpapar, termasuk fail sulit, token, atau mesej peribadi. Fail snapshot disimpan dalam `abu_hanifah/snapshots/` (dikecualikan oleh `.gitignore`, simpan 20 terakhir sahaja), tetapi ia **dihantar ke API DeepSeek**. Set `VISION_ENABLED=false` jika tidak mahu.
 
 **Jika gagal:** jika DeepSeek menolak imej atau tiada kunci, Abu Hanifah beritahu punca sebenar (bukan diam atau mereka jawapan). Jika respons kosong kerana *reasoning* habiskan token, ia mencuba semula dengan had token lebih tinggi secara automatik.
+
+### 7.10 Research Web Senyap — Headless (Semua Mod)
+
+Abu Hanifah boleh **mencari maklumat di web dan merumuskannya tanpa mengganggu skrin anda**. Pelayar dijalankan secara *headless* (tiada tetingkap Chrome muncul, tiada fokus bertukar), kemudian beberapa laman web dibaca dan DeepSeek menulis rumusan Bahasa Melayu.
+
+**Cara guna** — sebut/taip salah satu frasa ini:
+
+| Contoh ayat | Apa yang berlaku |
+| :--- | :--- |
+| *"Research cara kerja panel solar"* | Cari web → baca 3 laman → rumusan BM + sebut sumber |
+| *"Kaji kesan AI pada pekerjaan"* | Sama |
+| *"Cari maklumat tentang quantum computing"* | Sama |
+| *"Google harga emas terkini"* | Sama |
+| *"Search web berita teknologi hari ini"* | Sama |
+| Telegram: `/research <topik>` | Sama, hasil dihantar ke Telegram |
+| Mod WebRTC: *"Research ..."* | Gemini panggil tool `research_web` → hasil dipulangkan untuk dibaca kuat |
+
+**Yang TIDAK dicetuskan:** *"Buka Google"*, *"Buka google.com"*, *"Buka Gemini"* — ayat `buka ...` kekal membuka pelayar seperti biasa (tidak dirampas oleh research).
+
+**Aliran teknikal:**
+
+```
+Frasa dikesan (research/kaji/cari maklumat/google/search)
+      →  Playwright headless (Chrome sistem, --headless, tiada tetingkap)
+      →  DuckDuckGo (utama) / Google (sandaran)  →  senarai hasil
+      →  ambil 1 laman bagi setiap domain (utamakan sumber berbeza)
+      →  requests + html2text  →  teks bersih setiap laman
+      →  DeepSeek (thinking disabled)  →  rumusan BM ≤ 8 ayat + sebut sumber
+      →  jika DeepSeek gagal → pulangkan hasil carian mentah (tidak diam)
+```
+
+**Tetapan `.env`:**
+
+| Kunci | Lalai | Maksud |
+| :--- | :--- | :--- |
+| `RESEARCH_ENABLED` | `true` | `false` mematikan ciri research sepenuhnya |
+| `RESEARCH_MAX_SOURCES` | `3` | Bilangan laman dibaca setiap query (1–5). Lebih banyak = lebih lengkap, lebih lambat |
+
+**Prestasi sebenar (diuji):** ~25 saat untuk 2 laman (carian ~4–8 s, baca laman ~2–3 s setiap satu, rumusan DeepSeek ~5–10 s).
+
+**Privasi & keselamatan:**
+- Tiada tangkapan skrin — hanya topik carian yang dihantar ke DuckDuckGo/Google dan laman yang dibaca.
+- Hanya URL **awam** (`http`/`https`) dibenarkan; alamat IP persendirian/loopback/metadata disekat (`is_safe_public_url`).
+- Jika pelayar atau carian gagal, Abu Hanifah beritahu punca sebenar (tidak mereka jawapan).
+
+**Nota:** Chrome sistem digunakan untuk mod headless (`find_chrome_executable`). Jika Chrome tiada, ia cuba Chromium Playwright. Jika Playwright langsung tiada, ia pulangkan mesej jujur "tak jumpa hasil carian".
 
 ## 8. Contoh Arahan Sebenar
 
