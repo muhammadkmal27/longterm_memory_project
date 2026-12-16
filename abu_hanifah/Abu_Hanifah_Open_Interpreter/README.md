@@ -494,5 +494,6 @@ Frasa dikesan (research/kaji/cari maklumat/google/search)
 | Telegram bot tidak balas | Pastikan `TELEGRAM_ALLOWED_CHAT_IDS` mengandungi chat ID anda, dan hantar `/start`. |
 | Pelayan WebRTC tidak terbuka | Tutup tetingkap lama dahulu; pelayan hanya berjalan pada `127.0.0.1`. Kini tetingkap Chrome dibawa ke depan secara automatik apabila UI dibuka. |
 | Buka URL WebRTC manual → *"Token sesi tidak sah atau tamat"* | Normal. Token dijana rawak setiap kali pelayan hidup dan hanya ada pada URL yang Chrome buka automatik (`?token=...`). Membuka `http://127.0.0.1:8765/` tanpa token (atau URL/sesi lama) ditolak. Jika port bertukar ke `8766`, bermakna masih ada sesi lama di `8765` — tutup terminal lama dahulu. |
+| Terminal kata UI bersedia tetapi Chrome tidak terbuka | Semak amaran *"integriti rendah (Low integrity)"* dalam terminal. Jika ada, folder projek membawa label sandbox yang tertinggal (sesi agen sandbox terhenti secara paksa). Jalankan sekali: `icacls "C:\Users\mypc\Desktop\Longterm Memory Project" /setintegritylevel Medium`, tutup terminal dan jalankan semula `HIDUPKAN_ABU_HANIFAH.bat`. Sistem juga cuba membaikinya secara automatik semasa startup. |
 | Gemini asyik *"Menyambung semula Gemini Live..."* | Kuota/kunci Gemini bermasalah — tukar `VOICE_MODE=classic` atau jalankan `main.py --classic` (lihat Bahagian 7.7). |
 

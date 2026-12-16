@@ -235,6 +235,44 @@ class TestWebLiveServerAndBridge(unittest.TestCase):
         with patch("web_live_server.sys.platform", "linux"):
             self.assertIsNone(_find_chrome_window("Abu Hanifah Live"))
 
+    def test_low_integrity_detection_and_repair(self) -> None:
+        """Low integrity (leftover sandbox label) is detected and icacls repair is invoked."""
+        from unittest.mock import patch
+        from web_live_server import (
+            get_process_integrity_rid,
+            is_low_integrity_process,
+            warn_and_repair_low_integrity,
+        )
+
+        with patch("web_live_server.get_process_integrity_rid", return_value=0x1000):
+            self.assertTrue(is_low_integrity_process())
+        with patch("web_live_server.get_process_integrity_rid", return_value=0x2000):
+            self.assertFalse(is_low_integrity_process())
+        with patch("web_live_server.get_process_integrity_rid", return_value=None):
+            self.assertFalse(is_low_integrity_process())
+
+        # Non-Windows returns None safely.
+        with patch("web_live_server.sys.platform", "linux"):
+            self.assertIsNone(get_process_integrity_rid())
+
+        with (
+            patch("web_live_server.get_process_integrity_rid", return_value=0x1000),
+            patch("web_live_server.subprocess.run") as run_mock,
+        ):
+            run_mock.return_value = SimpleNamespace(returncode=0)
+            self.assertTrue(warn_and_repair_low_integrity(r"C:\proj"))
+        cmd = run_mock.call_args.args[0]
+        self.assertEqual(cmd[0], "icacls")
+        self.assertIn("/setintegritylevel", cmd)
+        self.assertIn("Medium", cmd)
+
+        with (
+            patch("web_live_server.get_process_integrity_rid", return_value=0x2000),
+            patch("web_live_server.subprocess.run") as run_mock2,
+        ):
+            self.assertFalse(warn_and_repair_low_integrity(r"C:\proj"))
+        run_mock2.assert_not_called()
+
     def test_autostart_flag_read_before_token_scrub(self) -> None:
         """The ?token= scrub empties location.search, so autostart must be captured first."""
         app_js = (BASE_DIR / "web_ui" / "app.js").read_text(encoding="utf-8")

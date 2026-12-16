@@ -170,6 +170,119 @@ def bring_chrome_window_to_front(title_fragment: str = "Abu Hanifah Live", timeo
     threading.Thread(target=_worker, daemon=True).start()
 
 
+_INTEGRITY_POLICY = {
+    0: "Untrusted",
+    0x1000: "Low",
+    0x2000: "Medium",
+    0x3000: "High",
+    0x4000: "System",
+}
+
+
+def get_process_integrity_rid() -> int | None:
+    """Return the current process Windows integrity level RID (0x1000=Low, 0x2000=Medium).
+
+    Returns None on non-Windows or when the token query fails.
+    """
+    if sys.platform != "win32":
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes
+    except ImportError:
+        return None
+
+    try:
+        advapi32 = ctypes.windll.advapi32
+        kernel32 = ctypes.windll.kernel32
+        # argtypes/restype wajib: tanpa ini ctypes memotong pointer 64-bit -> crash.
+        advapi32.OpenProcessToken.argtypes = [
+            wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)
+        ]
+        advapi32.OpenProcessToken.restype = wintypes.BOOL
+        advapi32.GetTokenInformation.argtypes = [
+            wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p,
+            wintypes.DWORD, ctypes.POINTER(wintypes.DWORD),
+        ]
+        advapi32.GetTokenInformation.restype = wintypes.BOOL
+        advapi32.GetSidSubAuthorityCount.argtypes = [ctypes.c_void_p]
+        advapi32.GetSidSubAuthorityCount.restype = ctypes.POINTER(ctypes.c_ubyte)
+        advapi32.GetSidSubAuthority.argtypes = [ctypes.c_void_p, wintypes.DWORD]
+        advapi32.GetSidSubAuthority.restype = ctypes.POINTER(wintypes.DWORD)
+        kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+
+        TOKEN_QUERY = 0x0008
+        TokenIntegrityLevel = 25
+        h_token = wintypes.HANDLE()
+        if not advapi32.OpenProcessToken(
+            kernel32.GetCurrentProcess(), TOKEN_QUERY, ctypes.byref(h_token)
+        ):
+            return None
+        try:
+            size = wintypes.DWORD(0)
+            advapi32.GetTokenInformation(h_token, TokenIntegrityLevel, None, 0, ctypes.byref(size))
+            if not size.value:
+                return None
+            buf = ctypes.create_string_buffer(size.value)
+            if not advapi32.GetTokenInformation(
+                h_token, TokenIntegrityLevel, ctypes.cast(buf, ctypes.c_void_p),
+                size, ctypes.byref(size),
+            ):
+                return None
+            psid = ctypes.cast(buf, ctypes.POINTER(ctypes.c_void_p))[0]
+            count = advapi32.GetSidSubAuthorityCount(ctypes.c_void_p(psid)).contents.value
+            sub = advapi32.GetSidSubAuthority(ctypes.c_void_p(psid), count - 1)
+            return int(sub.contents.value)
+        finally:
+            kernel32.CloseHandle(h_token)
+    except Exception:  # noqa: BLE001 - never break the voice loop
+        return None
+
+
+def is_low_integrity_process() -> bool:
+    """True when this process runs below Medium integrity (sandbox label leftover).
+
+    A Low-integrity venv python (e.g. right after a sandboxed agent run labelled the
+    project folder) cannot launch Chrome properly — Chrome exits immediately and the
+    WebRTC UI never opens.
+    """
+    rid = get_process_integrity_rid()
+    return rid is not None and rid < 0x2000
+
+
+def repair_low_integrity_label(workspace_root) -> bool:
+    """Reset the workspace folder integrity label back to Windows default (Medium)."""
+    try:
+        proc = subprocess.run(
+            ["icacls", str(workspace_root), "/setintegritylevel", "Medium"],
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return proc.returncode == 0
+
+
+def warn_and_repair_low_integrity(workspace_root=None) -> bool:
+    """Warn + attempt auto-repair when running at Low integrity. Returns True if low."""
+    if not is_low_integrity_process():
+        return False
+    print(
+        "[AMARAN] Proses ini berjalan pada integriti rendah (Low integrity) — label "
+        "sandbox tertinggal pada folder projek. Chrome tidak boleh dibuka dari proses ini.",
+        flush=True,
+    )
+    if workspace_root is not None and repair_low_integrity_label(workspace_root):
+        print(
+            "[AMARAN] Label folder sudah dipulihkan ke Medium. "
+            "Sila tutup terminal ini dan jalankan semula HIDUPKAN_ABU_HANIFAH.bat.",
+            flush=True,
+        )
+    return True
+
+
 def open_browser_ui(url: str) -> None:
     """Open the WebRTC UI in a new, visible Chrome window (headful, WebRTC APM)."""
     candidates = [
@@ -284,6 +397,7 @@ async def run_web_server_async(
     settings: Settings, brain: AgentBrain, memory: MemoryManager, bridge: AntigravityBridge, open_ui: bool = True
 ) -> None:
     """Start localhost WebRTC server, open Chrome UI, and block until Ctrl+C."""
+    warn_and_repair_low_integrity(settings.workspace_root)
     port = find_free_port(8765)
     if port != 8765:
         print(
