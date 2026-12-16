@@ -425,6 +425,24 @@ Frasa dikesan (research/kaji/cari maklumat/google/search)
 
 **Nota:** Chrome sistem digunakan untuk mod headless (`find_chrome_executable`). Jika Chrome tiada, ia cuba Chromium Playwright. Jika Playwright langsung tiada, ia pulangkan mesej jujur "tak jumpa hasil carian".
 
+### 7.11 Keupayaan Kawalan Desktop (Pakej GUI)
+
+Abu Hanifah boleh mengawal desktop Windows melalui pakej yang disenaraikan dalam `requirements.txt`:
+
+| Pakej | Kegunaan | Status |
+| :--- | :--- | :--- |
+| `pyautogui` | Gerak kursor, klik, taip, tekan kekunci, **scroll** (`pyautogui.scroll()`), tangkap skrin | Disahkan (scroll halaman Chrome, taip teks) |
+| `pygetwindow` | Cari / aktifkan / fokus tetingkap mengikut tajuk | Disahkan |
+| `pywinauto` | Kawalan UI tetingkap Windows (fokus, klik butang, baca kawalan) | Disahkan (fokus tetingkap) |
+| `pyperclip` | Baca/tulis clipboard | Tersedia |
+| `opencv-python` (`cv2`) | Perbandingan imej skrin (sahkan scroll/klik berkesan) | Tersedia |
+| `pywin32` | Win32 API (tetingkap, proses) | Tersedia |
+| `Pillow` | Pemprosesan imej (snapshot) | Tersedia |
+| `pytesseract` | OCR teks daripada skrin — **perlu Tesseract-OCR binary** (`winget install UB-Mannheim.TesseractOCR`); tanpa binary, gunakan snapshot + DeepSeek vision sebagai ganti | Pakej ada, binary belum dipasang |
+| `playwright` | Kawalan pelayar yang lebih tepat (DOM/CSS selector, headless atau headful, CDP) | Tersedia |
+
+**Prinsip pemilihan:** untuk tugasan dalam pelayar, **Playwright** diutamakan (tepat, tidak bergantung pada koordinat); `pyautogui`/`pywinauto` digunakan untuk aplikasi desktop atau bila Playwright tidak sesuai.
+
 ## 8. Contoh Arahan Sebenar
 
 ### 8.1 Memori & Sesi
