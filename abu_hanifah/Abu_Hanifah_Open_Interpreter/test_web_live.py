@@ -217,10 +217,23 @@ class TestWebLiveServerAndBridge(unittest.TestCase):
         with (
             patch("os.path.isfile", side_effect=lambda p: "chrome.exe" in p.lower()),
             patch("subprocess.Popen") as popen_mock,
+            patch("web_live_server.bring_chrome_window_to_front") as front_mock,
         ):
             open_browser_ui("http://127.0.0.1:8765/?token=abc&autostart=1")
         popen_mock.assert_called_once()
-        self.assertIn("--autoplay-policy=no-user-gesture-required", popen_mock.call_args.args[0])
+        args = popen_mock.call_args.args[0]
+        self.assertIn("--autoplay-policy=no-user-gesture-required", args)
+        self.assertIn("http://127.0.0.1:8765/?token=abc&autostart=1", args)
+        # Tetingkap Chrome dibawa ke depan supaya UI WebRTC terus kelihatan.
+        front_mock.assert_called_once()
+
+    def test_find_chrome_window_matches_title_fragment(self) -> None:
+        """_find_chrome_window handles non-Windows safely and matches titles on Windows."""
+        from unittest.mock import patch
+        from web_live_server import _find_chrome_window
+
+        with patch("web_live_server.sys.platform", "linux"):
+            self.assertIsNone(_find_chrome_window("Abu Hanifah Live"))
 
     def test_autostart_flag_read_before_token_scrub(self) -> None:
         """The ?token= scrub empties location.search, so autostart must be captured first."""

@@ -9,6 +9,9 @@ import secrets
 import shutil
 import socket
 import subprocess
+import sys
+import threading
+import time
 from urllib.parse import urlparse
 import webbrowser
 from aiohttp import web
@@ -39,6 +42,19 @@ SECURITY_HEADERS = {
     "X-Frame-Options": "DENY",
     "Referrer-Policy": "no-referrer",
 }
+_INVALID_TOKEN_HTML = """<!DOCTYPE html>
+<html lang="ms"><head><meta charset="utf-8"><title>Abu Hanifah Live — Token perlu</title>
+<style>body{font-family:Segoe UI,Arial,sans-serif;background:#101820;color:#e8eef2;padding:40px;line-height:1.6}
+h1{font-size:20px}code{background:#1e2a35;padding:2px 6px;border-radius:4px}</style></head>
+<body><h1>Token sesi tidak sah atau tamat</h1>
+<p>Halaman ini hanya boleh dibuka melalui pautan yang mempunyai <code>?token=...</code> yang dijana
+oleh pelancar <b>HIDUPKAN_ABU_HANIFAH_WEB.bat</b>.</p>
+<p>Chrome sepatutnya dibuka secara automatik dengan token yang betul. Jika anda menaip URL ini
+secara manual (atau menggunakan URL dari sesi lama), token tidak akan sepadan kerana token
+berbeza setiap kali pelayan dihidupkan.</p>
+<p><b>Cara betul:</b> tutup tetingkap terminal lama, kemudian jalankan semula
+<code>HIDUPKAN_ABU_HANIFAH_WEB.bat</code> dan gunakan tetingkap Chrome yang dibuka secara automatik.</p>
+</body></html>"""
 
 
 def find_free_port(start: int = 8765, attempts: int = 30) -> int:
@@ -83,8 +99,79 @@ def is_valid_ws_origin(origin_header: str | None, expected_port: int | None = No
     return True
 
 
+def _find_chrome_window(title_fragment: str) -> int | None:
+    """Find visible top-level Chrome window whose title contains title_fragment."""
+    if sys.platform != "win32":
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes
+    except ImportError:
+        return None
+
+    user32 = ctypes.windll.user32
+    found: list[int] = []
+    enum_proc = ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
+
+    def _callback(hwnd, _lparam):
+        if not user32.IsWindowVisible(hwnd):
+            return True
+        length = user32.GetWindowTextLengthW(hwnd)
+        if length <= 0:
+            return True
+        buf = ctypes.create_unicode_buffer(length + 1)
+        user32.GetWindowTextW(hwnd, buf, length + 1)
+        if title_fragment.lower() not in buf.value.lower():
+            return True
+        # Pastikan ia tetingkap Chrome (bukan VS Code/Notepad dengan tajuk sama).
+        cls_buf = ctypes.create_unicode_buffer(64)
+        user32.GetClassNameW(hwnd, cls_buf, 64)
+        if not cls_buf.value.startswith("Chrome_WidgetWin"):
+            return True
+        found.append(int(hwnd))
+        return False
+
+    user32.EnumWindows(enum_proc(_callback), 0)
+    return found[0] if found else None
+
+
+def bring_chrome_window_to_front(title_fragment: str = "Abu Hanifah Live", timeout: float = 8.0) -> None:
+    """Force the newly opened WebRTC Chrome window above other windows (Windows only)."""
+    if sys.platform != "win32":
+        return
+
+    def _worker() -> None:
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            hwnd = _find_chrome_window(title_fragment)
+            if hwnd:
+                try:
+                    import ctypes
+
+                    user32 = ctypes.windll.user32
+                    kernel32 = ctypes.windll.kernel32
+                    SW_RESTORE = 9
+                    user32.ShowWindow(hwnd, SW_RESTORE)
+                    fg = user32.GetForegroundWindow()
+                    cur_tid = kernel32.GetCurrentThreadId()
+                    fg_tid = user32.GetWindowThreadProcessId(fg, None)
+                    tgt_tid = user32.GetWindowThreadProcessId(hwnd, None)
+                    user32.AttachThreadInput(cur_tid, fg_tid, True)
+                    user32.AttachThreadInput(cur_tid, tgt_tid, True)
+                    user32.BringWindowToTop(hwnd)
+                    user32.SetForegroundWindow(hwnd)
+                    user32.AttachThreadInput(cur_tid, fg_tid, False)
+                    user32.AttachThreadInput(cur_tid, tgt_tid, False)
+                except OSError:
+                    pass
+                return
+            time.sleep(0.25)
+
+    threading.Thread(target=_worker, daemon=True).start()
+
+
 def open_browser_ui(url: str) -> None:
-    """Prefer Google Chrome (for Chromium WebRTC APM) and fall back to default browser."""
+    """Open the WebRTC UI in a new, visible Chrome window (headful, WebRTC APM)."""
     candidates = [
         shutil.which("chrome"),
         shutil.which("chrome.exe"),
@@ -95,10 +182,15 @@ def open_browser_ui(url: str) -> None:
     for path in candidates:
         if path and os.path.isfile(path):
             subprocess.Popen(
-                [path, "--autoplay-policy=no-user-gesture-required", url],
+                [
+                    path,
+                    "--autoplay-policy=no-user-gesture-required",
+                    url,
+                ],
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
             )
+            bring_chrome_window_to_front()
             return
     webbrowser.open(url)
 
@@ -139,7 +231,12 @@ def create_web_app(
 
     async def handle_index(request: web.Request) -> web.Response:
         if not _is_authenticated(request):
-            raise web.HTTPForbidden(text="Token sesi tidak sah atau tamat.")
+            return web.Response(
+                text=_INVALID_TOKEN_HTML,
+                status=403,
+                content_type="text/html",
+                charset="utf-8",
+            )
         html = (WEB_UI_DIR / "index.html").read_text(encoding="utf-8")
         resp = web.Response(text=html, content_type="text/html", charset="utf-8")
         resp.headers["Cache-Control"] = "no-store"
@@ -188,6 +285,13 @@ async def run_web_server_async(
 ) -> None:
     """Start localhost WebRTC server, open Chrome UI, and block until Ctrl+C."""
     port = find_free_port(8765)
+    if port != 8765:
+        print(
+            f"[AMARAN] Port 8765 sedang digunakan oleh sesi Abu Hanifah lain. "
+            f"Saya guna port {port}; token hanya sah untuk sesi ini. "
+            f"Tutup tetingkap terminal lama dahulu untuk elak keliru.",
+            flush=True,
+        )
     app, token = create_web_app(settings, brain, memory, bridge, expected_port=port)
     runner = web.AppRunner(app, access_log=None)
     await runner.setup()

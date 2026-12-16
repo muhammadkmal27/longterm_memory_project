@@ -492,6 +492,7 @@ Frasa dikesan (research/kaji/cari maklumat/google/search)
 | Dua skill nama sama (cth DeepSeek vs DeepSeek API) tapi URL salah dibuka | Skill kini mengatasi shortcut lalai. Pastikan URL ditulis dalam fail skill; sebut kata kunci pembeza (cth "api"). Mulakan semula pembantu. |
 | Masih buka laman salah walaupun skill betul | Gemini mungkin menulis semula arahan. Kini tool `buka_laman` menghantar ayat asal + URL eksplisit diutamakan. Mulakan semula pembantu suara (wajib). |
 | Telegram bot tidak balas | Pastikan `TELEGRAM_ALLOWED_CHAT_IDS` mengandungi chat ID anda, dan hantar `/start`. |
-| Pelayan WebRTC tidak terbuka | Tutup tetingkap lama dahulu; pelayan hanya berjalan pada `127.0.0.1`. |
+| Pelayan WebRTC tidak terbuka | Tutup tetingkap lama dahulu; pelayan hanya berjalan pada `127.0.0.1`. Kini tetingkap Chrome dibawa ke depan secara automatik apabila UI dibuka. |
+| Buka URL WebRTC manual → *"Token sesi tidak sah atau tamat"* | Normal. Token dijana rawak setiap kali pelayan hidup dan hanya ada pada URL yang Chrome buka automatik (`?token=...`). Membuka `http://127.0.0.1:8765/` tanpa token (atau URL/sesi lama) ditolak. Jika port bertukar ke `8766`, bermakna masih ada sesi lama di `8765` — tutup terminal lama dahulu. |
 | Gemini asyik *"Menyambung semula Gemini Live..."* | Kuota/kunci Gemini bermasalah — tukar `VOICE_MODE=classic` atau jalankan `main.py --classic` (lihat Bahagian 7.7). |
 
