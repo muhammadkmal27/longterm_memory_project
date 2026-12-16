@@ -15,3 +15,4 @@ aiohttp>=3.10.0
 html2text<2025.0.0,>=2024.2.26
 send2trash<2.0.0,>=1.8.2
 pillow>=10.0.0
+pyautogui>=0.9.54

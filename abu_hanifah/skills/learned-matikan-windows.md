@@ -2,7 +2,7 @@
 
 - **Tarikh Direkod Semula**: `2026-12-11T13:14:33+08:00`
 - **Status**: DISAHKAN AKTIF
-- **Pemicu**: "shutdown", "shutdown /s /t 0", "matikan windows", "matikan komputer", "tutup komputer"
+- **Pemicu**: "shutdown", "shutdown laptop", "shutdown /s /t 0", "matikan windows", "matikan komputer", "matikan laptop", "tutup komputer"
 
 ## Tujuan
 Membenarkan Abu Hanifah mematikan Windows dengan segera apabila Tuan mengarahkan.

@@ -70,9 +70,9 @@ class TestAgentBrainSafety(unittest.TestCase):
                 time.sleep(0.08)
                 with count_lock:
                     active -= 1
-                if cmd == "empty":
+                if cmd.endswith("\nempty"):
                     return []
-                if cmd == "console_only":
+                if cmd.endswith("\nconsole_only"):
                     return [{"role": "computer", "type": "console", "format": "output", "content": "PID 1234 aktif"}]
                 return [{"role": "assistant", "type": "message", "content": f"Selesai {cmd}"}]
 
@@ -89,7 +89,9 @@ class TestAgentBrainSafety(unittest.TestCase):
                 results = list(pool.map(brain.process_command, ["t1", "console_only", "empty"]))
 
             self.assertEqual(max_active, 1)
-            self.assertEqual(results[0], "Selesai t1")
+            self.assertTrue(results[0].startswith("Selesai "))
+            self.assertIn("[MOD TUGASAN UMUM]", results[0])
+            self.assertIn("[Arahan Tuan] t1", results[0])
             self.assertIn("Hasil sistem: PID 1234 aktif", results[1])
             self.assertIn("tidak memulangkan sebarang hasil", results[2])
 
@@ -253,8 +255,8 @@ class TestAgentBrainSafety(unittest.TestCase):
             self.assertTrue(all(n.startswith("learned-") for n in saved))
             self.assertEqual(len(mm.load_local_store().get("facts", [])), 0)
 
-    def test_skill_index_always_present_in_memory_context(self) -> None:
-        """Every skill must be visible in the context so the AI cannot forget them."""
+    def test_skill_catalogue_in_memory_context(self) -> None:
+        """Titles stay visible, but only as a catalogue rather than an order to act."""
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             cfg = _make_settings(root)
@@ -269,10 +271,12 @@ class TestAgentBrainSafety(unittest.TestCase):
             mm = MemoryManager(cfg.memory_root, cfg.local_memory_file)
             ctx = mm.load_memory_context()
 
-            self.assertIn("[Indeks Skill Abu Hanifah", ctx)
+            self.assertIn("[Katalog Skill Abu Hanifah", ctx)
+            self.assertIn("rujukan nama sahaja", ctx)
             self.assertIn("Uji Satu", ctx)
             self.assertIn("Uji Dua", ctx)
-            self.assertIn("learned-uji-satu.md", ctx)
+            catalogue = ctx.split("[Ilmu & Skill Dipelajari]")[0]
+            self.assertNotIn("learned-uji-satu.md", catalogue)
 
     def test_live_tool_saves_skill_files_not_facts(self) -> None:
         """Gemini Live 'simpan_skill' / 'simpan_memori_kekal' must write skill files."""

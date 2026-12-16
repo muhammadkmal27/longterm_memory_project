@@ -16,6 +16,7 @@ from antigravity_bridge import AntigravityBridge
 from config import BASE_DIR, Settings
 from live_audio_io import build_live_tools, is_duplicate_tool_call, tool_call_key
 from persistent_memory import MemoryManager
+from task_router import classify_task_route
 
 ACK_WAIT_TEXT = "Baik Tuan, tunggu sebentar ya, saya sedang jalankan. "
 ACK_TOOLS = frozenset({"kawal_komputer_atau_sistem", "hantar_ke_antigravity", "buka_laman", "research_web"})
@@ -122,13 +123,17 @@ def build_live_config(
         "Contoh SALAH: menukar kepada 'buka https://api.deepseek.com' atau 'buka deepseek chat'. "
         "JIKA Tuan meminta tugas ringan lain (status/watchlist/harga/nota), "
         "panggil `kawal_komputer_atau_sistem` SEKALI sahaja. "
+        "JIKA Tuan meminta kawalan GUI asas (scroll atas/bawah, slaid seterusnya/sebelumnya, tekan kekunci navigasi) "
+        "atau tugasan web baharu seperti buka Shopee, baca komen, atau tambah produk ke troli, "
+        "panggil `kawal_komputer_atau_sistem` dengan ayat Tuan. Untuk tugasan web, awalkan dengan 'Guna Playwright: '. "
+        "JANGAN panggil hantar_ke_antigravity untuk tugasan web tersebut; biar laluan Playwright mengendalikannya. "
         "JIKA Tuan berkata 'research ...', 'kaji ...', 'cari maklumat ...', 'google ...', atau 'search ...', "
         "WAJIB panggil `research_web` SEKALI dengan medan topik berisi topik Tuan — "
         "tool ini mencari secara SENYAP (headless) tanpa membuka tetingkap pelayar. "
         "Selepas hasil diterima, sampaikan rumusan dalam Bahasa Melayu Malaysia yang ringkas. "
         "JIKA Tuan berkata 'simpan memori', 'ingat ni', 'buat skill', 'simpan skill', 'ajar skill', 'rekod skill', "
         "atau memberi apa-apa arahan yang perlu diingati selama-lamanya, WAJIB panggil `simpan_skill` SEKALI sahaja. "
-        "JIKA Tuan meminta tugas berat (baiki kod banyak fail, bina fitur, audit, baca/balas komen Threads, isi borang web rumit, analisa screenshot carta TradingView), panggil `hantar_ke_antigravity` SEKALI sahaja — "
+        "JIKA Tuan meminta tugas berat seperti baiki kod banyak fail, bina fitur, audit atau analisa screenshot carta TradingView, panggil `hantar_ke_antigravity` SEKALI sahaja — "
         "JANGAN ulang panggil berturut-turut bila tool sedang/baru dijalankan, jangan ulangi ucapan 'Sama-sama', dan JANGAN mengaku 'sedang dibuka' atau mendakwa DeepSeek sedang 'membaiki kod di belakang tabir' (DeepSeek hanya berjalan bila dipanggil secara rasmi — jangan taip teks 'call:...' sebagai jawapan)! "
         "PENTING: JANGAN SEKALI-KALI berkata 'sudah disimpan', 'dah simpan', atau 'selesai disimpan' "
         "melainkan anda benar-benar telah memanggil `simpan_skill` dalam giliran itu. Jika belum, panggil tool dahulu, "
@@ -185,7 +190,12 @@ def _run_tool_sync(name: str, args: dict, brain: AgentBrain, memory: MemoryManag
             return "Tiada topik research dinyatakan, Tuan."
         return brain.process_command(f"research {topik}")
     if name == "hantar_ke_antigravity":
-        return bridge.send_to_antigravity(str(args.get("arahan", ""))).message
+        arahan = str(args.get("arahan", "")).strip()
+        # Tugasan web baharu mesti melalui laluan Playwright, bukan agy bebas
+        # atau skrip custom lama.
+        if classify_task_route(arahan) == "playwright":
+            return brain.process_command(arahan)
+        return bridge.send_to_antigravity(arahan).message
     return f"Fungsi '{name}' tidak dikenali."
 
 

@@ -77,13 +77,16 @@ class MemoryManager:
             if fact_lines:
                 sections.append("[Memori Suara Terkini]\n" + "\n".join(fact_lines))
 
-        from skill_learner import build_skill_index, load_learned_skill_summary
+        from skill_learner import build_skill_catalogue, load_learned_skill_summary
 
-        # Indeks penuh didahulukan supaya AI SENTIASA tahu semua skill yang ada.
-        index = build_skill_index(self.memory_root / "skills")
-        if index:
+        # Katalog tajuk ringkas sahaja. Kandungan penuh skill hanya disuntik
+        # oleh skill_learner.find_confident_skill apabila padanan benar-benar
+        # yakin, supaya skrip custom lama tidak mengganggu tugasan baharu.
+        catalogue = build_skill_catalogue(self.memory_root / "skills")
+        if catalogue:
             sections.append(
-                "[Indeks Skill Abu Hanifah — RUJUK SEBELUM MENJAWAB]\n" + index
+                "[Katalog Skill Abu Hanifah — rujukan nama sahaja; guna hanya jika benar-benar padan]\n"
+                + catalogue
             )
 
         learned = load_learned_skill_summary(self.memory_root / "skills")

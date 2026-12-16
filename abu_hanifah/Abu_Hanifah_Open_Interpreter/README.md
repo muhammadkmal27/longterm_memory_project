@@ -495,3 +495,41 @@ Frasa dikesan (research/kaji/cari maklumat/google/search)
 | Pelayan WebRTC tidak terbuka | Tutup tetingkap lama dahulu; pelayan hanya berjalan pada `127.0.0.1`. |
 | Gemini asyik *"Menyambung semula Gemini Live..."* | Kuota/kunci Gemini bermasalah — tukar `VOICE_MODE=classic` atau jalankan `main.py --classic` (lihat Bahagian 7.7). |
 
+## 9. Mod Kawalan GUI Terhad (2026-12-16)
+
+Abu Hanifah kini ada mod kawalan GUI yang kecil dan deterministik melalui `gui_control.py`. Ia tidak memanggil model untuk memahami arahan asas, jadi kos token hampir sifar.
+
+### Arahan yang disokong
+
+| Tuan kata | Tindakan |
+| --- | --- |
+| `scroll atas`, `scroll ke atas sikit`, `scroll_atas` | Scroll ke atas di lokasi kursor |
+| `scroll bawah`, `scroll ke bawah`, `scroll_bawah` | Scroll ke bawah di lokasi kursor |
+| `next slide`, `slaid seterusnya`, `next_slide` | Hantar kekunci Right (slaid Powerpoint seterusnya) |
+| `slaid sebelumnya`, `previous slide`, `previous_slide` | Hantar kekunci Left |
+| `tekan kekunci kanan`, `press_key(pagedown)` | Tekan kekunci navigasi daripada senarai putih |
+
+Kekunci yang dibenarkan: `right/kanan`, `left/kiri`, `up/atas`, `down/bawah`, `space`, `enter`, `esc`, `tab`, `page up`, `page down`, `home`, `end`.
+
+**Tidak dibenarkan:** klik tetikus bebas, taip teks, `delete`, `backspace`, huruf bernombor, atau kombinasi `Ctrl/Alt/Win`. Ayat soal atau penafian seperti "macam mana nak scroll bawah" dan "jangan scroll bawah" tidak akan mencetuskan tindakan. Untuk mod eksplisit, gunakan awalan `Guna GUI: ...`.
+
+Pemasangan pakej kawalan GUI dalam venv Abu Hanifah:
+
+```powershell
+cd "abu_hanifah\Abu_Hanifah_Open_Interpreter"
+.\venv\Scripts\python.exe -m pip install pyautogui
+```
+
+Letakkan kursor di ruang kandungan tetingkap yang mahu di-scroll. Untuk `next_slide` / `previous_slide`, pastikan PowerPoint berada dalam mod **Slide Show** dan tetingkapnya aktif.
+
+## 10. Mod Eksplisit & Pemilihan Laluan Pintar (2026-12-16)
+
+Mulai kini Abu Hanifah tidak lagi memaksa skrip custom lama ke atas semua tugasan. Peraturan baharu:
+
+1. **`Guna Playwright: <tugasan>`** — tugasan web baharu dihantar melalui Playwright MCP di Antigravity (`agy`), mengutamakan DOM/selector. Jika `agy` tiada, sistem beralih kepada DeepSeek dengan arahan Playwright, bukan skrip launcher/skill lama.
+2. **`Guna skill: <tugasan>`** — hanya skill yang padan **yakin** akan digunakan. Jika tiada, sistem berkata tiada skill sepadan dan tidak memanggil model.
+3. **`Guna GUI: <tindakan>`** — kawalan GUI terhad seperti senarai Bahagian 9.
+4. Tanpa awalan, tugasan web umum yang baharu (contoh: buka Shopee, baca komen, tambah ke troli) kini dihantar ke laluan **Playwright** secara lalai. Skill hanya disuntik pada keyakinan tinggi berdasarkan tajuk skill.
+5. Memori kekal hanya menyimpan **katalog tajuk skill ringkas**, bukan keseluruhan indeks sebagai arahan wajib. Skrip custom dan arahan `IKUT SKILL SEPENUHNYA` hanya dimasukkan apabila skill padan dengan yakin.
+
+Arahan berulang yang sudah ada skill yakin seperti *buka WhatsApp Desktop*, *buka Gemini*, *buka FCC*, *shutdown* dan *watchlist* dikekalkan dengan kelakuan lama. Semua perubahan diliputi ujian dalam `test_gui_and_routing.py`.
