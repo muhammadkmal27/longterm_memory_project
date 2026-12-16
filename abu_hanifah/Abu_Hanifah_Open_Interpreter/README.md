@@ -443,6 +443,53 @@ Abu Hanifah boleh mengawal desktop Windows melalui pakej yang disenaraikan dalam
 
 **Prinsip pemilihan:** untuk tugasan dalam pelayar, **Playwright** diutamakan (tepat, tidak bergantung pada koordinat); `pyautogui`/`pywinauto` digunakan untuk aplikasi desktop atau bila Playwright tidak sesuai.
 
+> **Nota penting:** `pyautogui` belum disambungkan ke laluan arahan suara Abu Hanifah. Arahan suara untuk scroll/klik/taip pada masa ini dikendalikan oleh **Open Interpreter** (kod Python `ctypes.windll.user32`). Jadual penuh "Tugasan → Laluan → Arahan" ada di **Bahagian 7.12**.
+
+### 7.12 Rujukan Pantas: Tugasan → Laluan → Arahan Suara
+
+Jadual ini menyenaraikan tugasan utama, fail/fungsi yang mengendalikannya, dan contoh ayat yang boleh disebut atau ditaip.
+
+#### A. Tugasan Desktop (scroll, klik, taip, tetingkap)
+
+| Tugasan | Laluan sebenar | Arahan suara / teks |
+| :--- | :--- | :--- |
+| Scroll halaman / tetingkap | **Open Interpreter** → Python `ctypes.windll.user32.keybd_event(0x22)` (Page Down) — menghasilkan skrip seperti `%TEMP%\scroll_abu.py` | *"skrol ke bawah dalam tetingkap aktif"*, *"scroll down"*, *"skrol ke atas"* |
+| Klik / taip / tekan kekunci | **Open Interpreter** → Python `ctypes.windll.user32.mouse_event` / `keybd_event` | *"klik butang itu"*, *"taip 'hai' di Notepad"*, *"tekan Ctrl+S"* |
+| Fokus / cari tetingkap | `ctypes.windll.user32` (`EnumWindows`, `SetForegroundWindow`) atau `pywin32` (`win32gui`) | *"aktifkan tetingkap YouTube"*, *"fokus Chrome"* |
+| Buka aplikasi desktop | `desktop_launcher.py` → `launch_desktop_app()` (skill `.exe` / `shell:AppsFolder`); jika proses tersangkut → `restart_if_hidden()` (taskkill + buka semula) | *"buka WhatsApp"*, *"buka Telegram"* |
+| Buka laman dalam Chrome biasa | `playwright_launcher.py` → `open_in_plain_chrome()` via `match_plain_chrome_site()` | *"buka Gemini"*, *"buka Claude"*, *"buka YouTube"* |
+| Buka laman perlu log masuk (Playwright) | `playwright_launcher.py` → `detect_playwright_launch()` / `launch_local_system()` (profil kekal + CDP) | *"buka Gmail"*, *"buka WhatsApp Web"*, *"buka carta Maybank"* |
+| Tangkap skrin + baca teks | `screen_capture.py` (`capture_active_screen`, `encode_image`, `save_snapshot`) → `vision_helper.py` (`describe_screen`, DeepSeek vision) | *"snapshot"*, *"tengok skrin saya"*, *"apa yang ada di skrin"* |
+| Cari maklumat web tanpa buka tetingkap | `research_helper.py` → `run_research()` (Chrome headless + DuckDuckGo/Google + DeepSeek) | *"research cara kerja panel solar"*, *"kaji …"*, *"cari maklumat …"* |
+| Baca/tulis clipboard, banding imej skrin | `pyperclip`, `opencv-python` (`cv2`), `Pillow` (tersedia dalam venv, tidak dipanggil terus oleh laluan suara) | — |
+
+**Kenapa scroll kadang "tak jalan"?** Kaedah sedia ada (`0x22` Page Down) memerlukan **fokus pada kandungan halaman** (bukan tab/address bar) dan skrip memilih tetingkap Chrome pertama (`w[0]`) yang dijumpai. Alternatif yang lebih dipercayai ialah `pyautogui.scroll(-500)` / `mouse_event(MOUSEEVENTF_WHEEL)` — belum disambungkan; lihat Bahagian 7.11.
+
+#### B. Tugasan Memori, Skill & Sistem
+
+| Tugasan | Laluan sebenar | Arahan suara / teks |
+| :--- | :--- | :--- |
+| Simpan memori / skill kekal | `agent_brain.py` → `_handle_memory_or_shortcut()` → `save_skill()` → `skill_learner.save_learned_skill()` (fail `abu_hanifah/skills/learned-*.md`) | *"ingat ni …"*, *"simpan memori …"*, *"simpan skill …"*, *"buat skill …"* |
+| Rujuk skill automatik | `skill_learner.py` → `load_relevant_skills()`, `find_skill_desktop_app()`, `find_skill_url()` | *"boleh tak buka whatsapp?"* (kata pengisi diabaikan) |
+| Senarai skill | `skill_learner.list_skills()` | *"senarai skill"*, *"apa skill yang ada"* |
+| Research web | `research_helper.py` → `run_research()` | *"research <topik>"*, *"google <topik>"* |
+| Monitor / scan saham, Threads | `antigravity_bridge.py` → `launch_local_system()` | *"hidupkan monitor saham"*, *"scan saham"*, *"iklan Threads variasi 2"* |
+| Tugasan berat / baiki kod | `task_router.classify_task_complexity()` → `antigravity_bridge.send_to_antigravity()` (fallback DeepSeek jika kuota habis) | *"baiki skrip …"*, *"audit …"*, *"debug …"* |
+| Tanya soalan umum / rutin ringan | `agent_brain._execute_interpreter()` → Open Interpreter + DeepSeek | ayat bebas (contoh: *"semak ruang cakera"*) |
+| Singkatan `t` | `agent_brain.process_command()` → ulang arahan pengguna terakhir / sahkan | *"t"* |
+
+#### C. Mod Operasi & Arahan Khas
+
+| Arahan | Maksud |
+| :--- | :--- |
+| *"Buka …"* (app) | Laluan desktop skill → jika tiada skill, shortcut Chrome/Playwright |
+| *"Buka … web"* / *"… dalam browser"* | Memaksa laluan Playwright (bukan desktop) |
+| *"Research …"* / *"Kaji …"* / *"Cari maklumat …"* | Carian web headless (tiada tetingkap) |
+| *"Snapshot"* / *"Tengok skrin"* / *"Tangkap skrin"* | Tangkap monitor aktif → DeepSeek vision |
+| *"Simpan memori"* / *"Ingat ni"* | Tulis fail skill kekal |
+| *"t"* sahaja | Teruskan tugasan terakhir / sahkan tindakan tertangguh |
+| *"Rollback perubahan"* | Pulihkan checkpoint terakhir |
+
 ## 8. Contoh Arahan Sebenar
 
 ### 8.1 Memori & Sesi
@@ -485,6 +532,23 @@ Abu Hanifah boleh mengawal desktop Windows melalui pakej yang disenaraikan dalam
 | *"Status Antigravity"* | Semak CLI, Playwright MCP, dan bilangan skill. |
 | *"Hantar ke Antigravity: baiki skrip ni"* | Hantar tugasan berat terus ke `agy`. |
 | *"Debug ralat dalam fail main.py"* | Tugasan berat → dihala automatik ke Antigravity (checkpoint disimpan dulu). Jika kuota/log masuk Antigravity bermasalah, tugas itu **beralih automatik ke DeepSeek** dan tetap disiapkan. |
+
+### 8.4 Kawalan Desktop & Laman Web
+
+| Anda sebut / taip | Apa Abu Hanifah buat |
+| --- | --- |
+| *"Skrol ke bawah dalam tetingkap aktif"* | Open Interpreter hantar Page Down (`keybd_event 0x22`) ke tetingkap aktif. Untuk hasil lebih dipercayai, sebut nama tetingkap: *"skrol ke bawah dalam YouTube"*. |
+| *"Scroll down"* / *"Skrol ke atas"* | Sama — arah mengikut perkataan "bawah"/"atas". |
+| *"Klik butang itu"* / *"Klik di tengah skrin"* | Open Interpreter jalankan klik tetikus melalui Win32 API. |
+| *"Taip 'hai' di Notepad"* | Buka/fokus Notepad, taip teks melalui `keybd_event`. |
+| *"Tekan Ctrl+S"* / *"Tekan Enter"* | Hantar kekunci pintas. |
+| *"Aktifkan tetingkap Chrome"* | Cari tetingkap ikut tajuk dan bawa ke depan. |
+| *"Snapshot"* / *"Tengok skrin saya, ada error tak?"* | Tangkap monitor aktif → DeepSeek vision → jawapan BM. |
+| *"Research cara kerja panel solar"* | Carian web headless (tanpa tetingkap) → rumusan BM + sumber. |
+| *"Buka carta Maybank"* | Buka carta KLSE kaunter di Chrome Playwright. |
+| *"Buka WhatsApp"* | Buka **WhatsApp Desktop** ikut skill (bukan WhatsApp Web). |
+
+**Nota:** untuk scroll yang gagal (contoh: halaman YouTube tidak menatal dengan Page Down), cuba fokus klik dalam kawasan video/kandungan dahulu, atau minta *"aktifkan tetingkap YouTube, kemudian skrol"*. Cadangan teknikal: sambungkan `pyautogui.scroll()` sebagai alternatif (lihat Bahagian 7.11 & 7.12A).
 
 ## 9. Penyelesaian Masalah
 
