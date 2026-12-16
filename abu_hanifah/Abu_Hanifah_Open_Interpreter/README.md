@@ -495,7 +495,7 @@ Frasa dikesan (research/kaji/cari maklumat/google/search)
 | Pelayan WebRTC tidak terbuka | Tutup tetingkap lama dahulu; pelayan hanya berjalan pada `127.0.0.1`. |
 | Gemini asyik *"Menyambung semula Gemini Live..."* | Kuota/kunci Gemini bermasalah — tukar `VOICE_MODE=classic` atau jalankan `main.py --classic` (lihat Bahagian 7.7). |
 
-## 10. Mod Kawalan GUI Terhad (2026-12-16)
+## 9. Mod Kawalan GUI Terhad (2026-12-16)
 
 Abu Hanifah kini ada mod kawalan GUI yang kecil dan deterministik melalui `gui_control.py`. Ia tidak memanggil model untuk memahami arahan asas, jadi kos token hampir sifar.
 
@@ -522,13 +522,13 @@ cd "abu_hanifah\Abu_Hanifah_Open_Interpreter"
 
 Letakkan kursor di ruang kandungan tetingkap yang mahu di-scroll. Untuk `next_slide` / `previous_slide`, pastikan PowerPoint berada dalam mod **Slide Show** dan tetingkapnya aktif.
 
-## 11. Mod Eksplisit & Pemilihan Laluan Pintar (2026-12-16)
+## 10. Mod Eksplisit & Pemilihan Laluan Pintar (2026-12-16)
 
 Mulai kini Abu Hanifah tidak lagi memaksa skrip custom lama ke atas semua tugasan. Peraturan baharu:
 
 1. **`Guna Playwright: <tugasan>`** — tugasan web baharu dihantar melalui Playwright MCP di Antigravity (`agy`), mengutamakan DOM/selector. Jika `agy` tiada, sistem beralih kepada DeepSeek dengan arahan Playwright, bukan skrip launcher/skill lama.
 2. **`Guna skill: <tugasan>`** — hanya skill yang padan **yakin** akan digunakan. Jika tiada, sistem berkata tiada skill sepadan dan tidak memanggil model.
-3. **`Guna GUI: <tindakan>`** — kawalan GUI terhad seperti senarai Bahagian 10.
+3. **`Guna GUI: <tindakan>`** — kawalan GUI terhad seperti senarai Bahagian 9.
 4. Tanpa awalan, tugasan web umum yang baharu (contoh: buka Shopee, baca komen, tambah ke troli) kini dihantar ke laluan **Playwright** secara lalai. Skill hanya disuntik pada keyakinan tinggi berdasarkan tajuk skill.
 5. Memori kekal hanya menyimpan **katalog tajuk skill ringkas**, bukan keseluruhan indeks sebagai arahan wajib. Skrip custom dan arahan `IKUT SKILL SEPENUHNYA` hanya dimasukkan apabila skill padan dengan yakin.
 
