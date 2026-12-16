@@ -25,16 +25,15 @@ from research_helper import extract_research_query, is_research_request, run_res
 from screen_capture import capture_active_screen, encode_image, save_snapshot, to_png_base64
 from vision_helper import describe_screen
 from skill_learner import (
-    find_confident_skill,
+    build_skill_index,
     find_skill_desktop_app,
     find_skill_url,
     list_skills,
-    load_confident_skills,
+    load_relevant_skills,
     maybe_auto_save_skill,
     save_learned_skill,
 )
-from gui_control import describe_allowed_actions, handle_gui_command
-from task_router import classify_task_route, extract_explicit_mode
+from task_router import classify_task_complexity
 
 _SKILL_SAVE_RE = re.compile(
     r"\b(?:simpan|rekod|ajar|buat|bina|cipta|tulis|tambah|save|add|create)\s+(?:skill|kemahiran)\b",
@@ -434,46 +433,13 @@ class AgentBrain:
             self._pending_confirmation_cmd = text
             return "Anda pasti mahu saya padam, ubah, atau pulihkan fail/tetapan penting ini, Tuan?"
 
-        # Mod eksplisit mengatasi semua skill dan laluan lalai. Contoh:
-        # "Guna Playwright: ...", "Guna GUI: next slide", "Guna skill: ...".
-        explicit = extract_explicit_mode(text)
-        if explicit is not None:
-            if explicit.name == "gui":
-                if not explicit.payload:
-                    return "Mod GUI perlukan tindakan. Contoh: 'Guna GUI: scroll bawah'. Tindakan dibenarkan: " + describe_allowed_actions() + "."
-                gui_reply = handle_gui_command(explicit.payload)
-                if gui_reply is None:
-                    return "Arahan mod GUI tidak disokong. Tindakan dibenarkan: " + describe_allowed_actions() + "."
-                cleaned = clean_text_for_tts(gui_reply)
-                self.memory.record_turn(text, cleaned)
-                return cleaned
-            if explicit.name == "playwright":
-                return self._run_playwright_task(text, explicit.payload)
-            if explicit.name == "skill":
-                return self._run_skill_task(text, explicit.payload)
-
-        # Kawalan GUI terhad: deterministik, tiada panggilan model dan tiada klik bebas.
-        gui_reply = handle_gui_command(text)
-        if gui_reply is not None:
-            cleaned = clean_text_for_tts(gui_reply)
-            self.memory.record_turn(text, cleaned)
-            return cleaned
-
         shortcut_reply = self._handle_memory_or_shortcut(text)
         if shortcut_reply is not None:
             cleaned = clean_text_for_tts(shortcut_reply)
             self.memory.record_turn(text, cleaned)
             return cleaned
 
-        route = classify_task_route(text)
-        if route == "playwright":
-            # Skill yang benar-benar padan YAKIN masih menang untuk arahan
-            # berulang yang sudah dilatih. Fallback Playwright hanya untuk
-            # tugasan web baharu/umum yang tiada skill sepadan.
-            if find_confident_skill(text, self.settings.memory_root / "skills") is not None:
-                return self._execute_interpreter(text, route="skill")
-            return self._run_playwright_task(text, text)
-        if route == "heavy":
+        if classify_task_complexity(text) == "heavy":
             res = self.bridge.send_to_antigravity(text)
             if not res.ok and _agy_unavailable(res):
                 print(f"[Antigravity tidak tersedia: {res.detail}] Beralih ke DeepSeek...", flush=True)
@@ -486,46 +452,7 @@ class AgentBrain:
 
         return self._execute_interpreter(text)
 
-    def _run_playwright_task(self, original_text: str, payload: str) -> str:
-        """Hantar tugasan web baharu ke laluan Playwright (agy MCP), bukan skrip custom."""
-        command = (payload or "").strip()
-        if not command:
-            return (
-                "Sila nyatakan tugasan web selepas 'Guna Playwright:'. "
-                "Contoh: 'Guna Playwright: buka Shopee, baca komen dan tambah produk ke troli'."
-            )
-        res = self.bridge.send_playwright_task(command)
-        if not res.ok and _agy_unavailable(res):
-            print(f"[Playwright/agy tidak tersedia: {res.detail}] Beralih ke DeepSeek...", flush=True)
-            fallback = self._execute_interpreter(command, route="playwright")
-            self.memory.record_turn(original_text, fallback)
-            return fallback
-        cleaned = clean_text_for_tts(res.message)
-        self.memory.record_turn(original_text, cleaned)
-        return cleaned
-
-    def _run_skill_task(self, original_text: str, payload: str) -> str:
-        """Mod 'Guna skill:' — hanya skill tersimpan yang padan yakin."""
-        command = (payload or "").strip()
-        if not command:
-            return (
-                "Sila nyatakan skill yang mahu digunakan selepas 'Guna skill:'. "
-                "Contoh: 'Guna skill: buka Gemini'."
-            )
-        skills_dir = self.settings.memory_root / "skills"
-        if find_confident_skill(command, skills_dir) is None:
-            return (
-                "Maaf Tuan, tiada skill yang padan dengan yakin untuk permintaan itu. "
-                "Sebut 'senarai skill' untuk melihat nama skill, atau guna 'Guna Playwright:' untuk tugasan web baharu."
-            )
-        shortcut_reply = self._handle_memory_or_shortcut(command)
-        if shortcut_reply is not None:
-            cleaned = clean_text_for_tts(shortcut_reply)
-            self.memory.record_turn(original_text, cleaned)
-            return cleaned
-        return self._execute_interpreter(command, route="skill")
-
-    def _execute_interpreter(self, command: str, route: str = "auto") -> str:
+    def _execute_interpreter(self, command: str) -> str:
         if any(p in command.lower() for p in ("rollback perubahan", "undo perubahan", "pulih checkpoint")):
             _ok, msg = rollback_last_checkpoint(self.settings.workspace_root, BASE_DIR)
             return clean_text_for_tts(msg)
@@ -536,36 +463,21 @@ class AgentBrain:
             with self._exec_lock:
                 interp = self._get_interpreter()
                 skills_dir = self.settings.memory_root / "skills"
-                if route == "playwright":
-                    # Laluan sandaran jika agy tiada: tetap arahkan OI kepada Playwright,
-                    # bukan skrip launcher/custom skill yang lama.
-                    preamble = (
-                        "[MOD PLAYWRIGHT — WAJIB]\nGunakan Playwright Python (DOM/selector) untuk tugasan web ini. "
-                        "JANGAN guna skrip launcher atau skill custom lama. Jika CAPTCHA, OTP, log masuk atau "
-                        "pembayaran memerlukan manusia, berhenti dan beritahu Tuan. Jangan buat pembayaran tanpa kebenaran.\n\n"
-                    )
-                    full_cmd = preamble + f"[Arahan Tuan]\n{command}"
+                skill_ctx = load_relevant_skills(command, skills_dir, max_chars=2400)
+                if not skill_ctx:
+                    # Tiada padanan kata kunci — beri indeks penuh supaya AI tetap sedar
+                    # semua skill yang pernah direkod.
+                    skill_ctx = build_skill_index(skills_dir)
                 else:
-                    skill_ctx = load_confident_skills(command, skills_dir, max_chars=2400)
-                    if skill_ctx:
-                        preamble = (
-                            "ARAHAN WAJIB: HANYA skill yang padan yakin di bawah MESTI DIIKUT SEPENUHNYA.\n"
-                            "- Guna langkah, laluan fail, URL, dan nama aplikasi TEPAT seperti dalam skill.\n"
-                            "- JANGAN reka langkah sendiri dan JANGAN guna lalai lain.\n"
-                            "- Jika skill menyebut aplikasi desktop (.exe / shell:AppsFolder), buka aplikasi itu "
-                            "dan BUKAN laman web.\n\n"
-                        )
-                        full_cmd = f"[Rujukan Skill]\n{preamble}{skill_ctx}\n\n[Arahan Tuan]\n{command}"
-                    elif route == "skill":
-                        return "Maaf Tuan, tiada skill yang padan dengan yakin untuk permintaan itu."
-                    else:
-                        preamble = (
-                            "[MOD TUGASAN UMUM]\nTiada skill khusus yang padan yakin untuk permintaan ini. "
-                            "JANGAN paksa guna skrip atau skill custom lama sebagai jalan pintas. "
-                            "Untuk tugasan web, gunakan Playwright; untuk kawalan GUI asas, guna tindakan GUI tersenarai. "
-                            "Jika perlu kod, tulis penyelesaian baharu yang minimum dan terus kepada tujuan.\n\n"
-                        )
-                        full_cmd = preamble + f"[Arahan Tuan]\n{command}"
+                    skill_ctx = (
+                        "ARAHAN WAJIB: SKILL TUAN DI BAWAH MESTI DIIKUT SEPENUHNYA.\n"
+                        "- Guna langkah, laluan fail, URL, dan nama aplikasi TEPAT seperti dalam skill.\n"
+                        "- JANGAN reka langkah sendiri dan JANGAN guna lalai lain "
+                        "(contoh: jangan buka KLSE Screener atau WhatsApp Web jika skill tidak menyatakannya).\n"
+                        "- Jika skill menyebut aplikasi desktop (.exe / shell:AppsFolder), buka aplikasi itu "
+                        "dan BUKAN laman web.\n\n" + skill_ctx
+                    )
+                full_cmd = f"[Rujukan Skill]\n{skill_ctx}\n\n[Arahan Tuan]\n{command}" if skill_ctx else command
                 raw = interp.chat(full_cmd, display=False, stream=False)
                 spoken = clean_text_for_tts(self._extract_reply_text(raw))
                 if not spoken:

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import re
@@ -221,96 +220,6 @@ def load_relevant_skills(query: str, skills_dir: Path, max_chars: int = 1600) ->
     return "\n\n".join(parts)
 
 
-@dataclass(frozen=True)
-class SkillMatch:
-    """Padanan skill yang cukup yakin untuk disuntik sebagai arahan wajib."""
-
-    name: str
-    title: str
-    content: str
-    coverage: float
-    title_hits: int
-
-
-_INTENT_TOKEN_NOISE = frozenset({"skill", "dipelajari", "belajar", "ilmu", "rujukan"})
-_GENERIC_TITLE_TOKENS = frozenset({
-    "baca", "komen", "ulasan", "review", "balas", "reply", "post", "hantar", "tulis",
-    "skrip", "kod", "fail", "file", "web", "website", "laman", "online", "baru",
-})
-_META_SKILL_FILES = frozenset({
-    "learned-sentiasa-rujuk-skill.md",
-    "learned-pengurusan-skill.md",
-    "learned-singkatan-t-teruskan.md",
-})
-
-
-def find_confident_skill(query: str, skills_dir: Path) -> SkillMatch | None:
-    """Cari SATU skill yang padan dengan yakin berdasarkan tajuknya.
-
-    Berbeza daripada ``load_relevant_skills`` (padanan longgar untuk carian),
-    fungsi ini memerlukan sekurang-kurangnya 60% kata kunci permintaan muncul
-    dalam tajuk skill. Pengecualian 50% hanya untuk permintaan dua kata atau
-    kurang dengan satu kata kunci khusus (bukan kata generik seperti "baca"
-    atau "komen"). Fail peraturan meta juga dikecualikan. Jika tiada padanan
-    yakin, pulangkan None supaya skrip lama tidak dipaksa ke atas tugasan baharu.
-    """
-    root = Path(skills_dir)
-    if not root.is_dir():
-        return None
-    tokens = set(_skill_tokens(query)) - _INTENT_TOKEN_NOISE
-    if not tokens:
-        return None
-
-    best: tuple[tuple[float, int, int, str], SkillMatch] | None = None
-    for path in sorted(root.glob("*.md")):
-        if not path.is_file() or path.name.lower() in _META_SKILL_FILES:
-            continue
-        try:
-            body = path.read_text(encoding="utf-8", errors="replace")
-        except OSError:
-            continue
-        title = next(
-            (ln[2:].strip() for ln in body.splitlines() if ln.startswith("# ")),
-            path.stem,
-        )
-        title_tokens = set(_skill_tokens(f"{path.stem} {title}")) - _INTENT_TOKEN_NOISE
-        hits = tokens & title_tokens
-        if not hits:
-            continue
-        # Kata generik seperti "baca" atau "komen" sahaja tidak cukup untuk
-        # mengikat tugasan baharu kepada skrip lama.
-        if not (hits - _GENERIC_TITLE_TOKENS):
-            continue
-        coverage = len(hits) / len(tokens)
-        confident = coverage >= 0.6 or (
-            coverage >= 0.5
-            and len(tokens) <= 2
-            and len(hits) == 1
-        )
-        if not confident:
-            continue
-        score = (coverage, len(hits), -len(title_tokens - tokens), path.name)
-        match = SkillMatch(
-            name=path.name,
-            title=sanitize_memory_text(title),
-            content=sanitize_memory_text(body.strip()),
-            coverage=coverage,
-            title_hits=len(hits),
-        )
-        if best is None or score > best[0]:
-            best = (score, match)
-    return best[1] if best else None
-
-
-def load_confident_skills(query: str, skills_dir: Path, max_chars: int = 2400) -> str:
-    """Pulangkan kandungan SATU skill yang padan yakin, atau string kosong."""
-    match = find_confident_skill(query, skills_dir)
-    if match is None:
-        return ""
-    block = f"### Skill: {match.name}\n{match.content}"
-    return block[:max_chars].rstrip()
-
-
 def build_skill_index(skills_dir: Path, max_chars: int = 3200) -> str:
     """Return a compact index of EVERY skill so the AI never forgets what it has."""
     root = Path(skills_dir)
@@ -340,43 +249,6 @@ def build_skill_index(skills_dir: Path, max_chars: int = 3200) -> str:
         rows.append(entry)
         total += len(entry)
     return "\n".join(rows)
-
-
-def build_skill_catalogue(skills_dir: Path, max_chars: int = 1200) -> str:
-    """Senarai tajuk pendek untuk konteks memori; bukan arahan wajib.
-
-    Hanya nama tugas disenaraikan (tanpa laluan fail atau kandungan penuh)
-    supaya model tahu skill yang wujud tanpa terdorong menggunakannya untuk
-    tugasan yang tidak berkaitan.
-    """
-    root = Path(skills_dir)
-    if not root.is_dir():
-        return ""
-    titles: list[str] = []
-    seen: set[str] = set()
-    total = 0
-    for path in sorted(p for p in root.glob("*.md") if p.is_file()):
-        if path.name.lower() in _META_SKILL_FILES:
-            continue
-        title = path.stem
-        try:
-            for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-                if line.startswith("# "):
-                    title = line[2:].strip()
-                    break
-        except OSError:
-            pass
-        clean = sanitize_memory_text(title).replace("Skill Dipelajari:", "").strip()
-        clean = re.sub(r"^Skill:\s*", "", clean, flags=re.IGNORECASE).strip()
-        if not clean or clean.lower() in seen:
-            continue
-        seen.add(clean.lower())
-        entry = f"- {clean[:100]}"
-        if total + len(entry) > max_chars:
-            break
-        titles.append(entry)
-        total += len(entry) + 1
-    return "\n".join(titles)
 
 
 def load_learned_skill_summary(skills_dir: Path, max_items: int = 8, max_chars: int = 900) -> str:

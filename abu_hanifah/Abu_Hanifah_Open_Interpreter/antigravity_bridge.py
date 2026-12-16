@@ -19,7 +19,7 @@ from playwright_launcher import (
     resolve_project_python,
     spawn_detached_process,
 )
-from skill_learner import list_skills, load_confident_skills, maybe_auto_save_skill
+from skill_learner import list_skills, load_relevant_skills, maybe_auto_save_skill
 
 DEFAULT_THREADS_CDP_PORT = 9223
 _QUOTA_RE = re.compile(r"\b(?:kredit|token|kuota|quota|limit|usage)\b.*\b(?:antigravity|anti\s*gravity|agy)\b|\b(?:antigravity|anti\s*gravity|agy)\b.*\b(?:kredit|token|kuota|quota|limit|baki|usage)\b", re.I)
@@ -79,10 +79,8 @@ class AntigravityBridge:
             return "threads_v1"
         return "threads_v2"
 
-    def _build_heavy_prompt(self, prompt: str, include_skills: bool = True) -> str:
-        # Hanya skill yang padan YAKIN disuntik. Padanan longgar boleh memaksa
-        # skrip lama ke atas tugasan web baharu.
-        skill_ctx = load_confident_skills(prompt, self.skills_dir) if include_skills else ""
+    def _build_heavy_prompt(self, prompt: str) -> str:
+        skill_ctx = load_relevant_skills(prompt, self.skills_dir)
         base = (
             "Anda ialah Abu Hanifah (Antigravity CLI) di workspace Tuan. Jawab ringkas dalam Bahasa Melayu Malaysia "
             "tanpa Markdown berat untuk keselesaan suara, patuhi had <250 baris setiap fail & peraturan keselamatan. "
@@ -125,43 +123,6 @@ class AntigravityBridge:
             )
 
         full_prompt = self._build_heavy_prompt(prompt)
-        ok, msg, detail = run_agy_cli(
-            full_prompt,
-            self.workspace_root,
-            model=self.agy_model,
-            timeout_seconds=self.agy_timeout,
-            conversation_id=conversation_id,
-            extra_dirs=[self.saham_dir, self.auto_dir, self.memory_root],
-            skip_permissions=True,
-        )
-        if ok:
-            maybe_auto_save_skill(self.skills_dir, prompt, msg, source="agy")
-        return BridgeResult(ok, msg, detail=detail)
-
-    def send_playwright_task(self, instruction: str, conversation_id: str | None = None) -> BridgeResult:
-        """Hantar tugasan web terus ke agy dengan Playwright sebagai alat utama.
-
-        Laluan ini tidak melalui pengesan pelayar Playwright biasa (yang hanya
-        membuka profil Chrome) dan tidak memberi skrip custom lama keutamaan.
-        """
-        prompt = (instruction or "").strip()
-        if not prompt:
-            return BridgeResult(False, "Arahan Playwright kosong, Tuan.")
-        if not find_agy_executable():
-            return BridgeResult(
-                False,
-                "Antigravity CLI (agy) belum dijumpai pada komputer ini, Tuan. Sila pasang dan log masuk `agy` sekali.",
-                detail="AGY_NOT_FOUND",
-            )
-        header = (
-            "[MOD PLAYWRIGHT — WAJIB GUNA PLAYWRIGHT]\n"
-            "Selesaikan tugasan web ini menggunakan Playwright (Playwright MCP jika tersedia, atau Playwright Python). "
-            "Utamakan DOM, peranan aksesibiliti, teks dan selector yang stabil; gunakan tangkapan skrin hanya bila perlu. "
-            "JANGAN tukar kepada skrip launcher custom, skill lain, atau aplikasi lain. "
-            "Jika CAPTCHA, OTP, log masuk atau pembayaran memerlukan manusia, berhenti dan beritahu Tuan. "
-            "Jangan buat pembayaran tanpa kebenaran.\n\n"
-        )
-        full_prompt = header + self._build_heavy_prompt(prompt, include_skills=False)
         ok, msg, detail = run_agy_cli(
             full_prompt,
             self.workspace_root,
