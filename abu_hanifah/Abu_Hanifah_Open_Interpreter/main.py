@@ -18,6 +18,16 @@ def run_startup_check(settings: Settings, memory: MemoryManager, bridge: Antigra
     print(f"Mod Suara      : {settings.voice_mode}")
     print(f"Gemini Live    : {settings.gemini_live_model} ({'KUNCI SAH' if settings.gemini_api_key else 'TIADA KUNCI'}, suara={settings.gemini_live_voice})")
     print(f"Model DeepSeek : {settings.deepseek_model} ({settings.deepseek_api_base})")
+    from open_interpreter_cli import find_interpreter_cli
+
+    cli_path = find_interpreter_cli()
+    backend = (settings.interpreter_backend or "auto").lower()
+    if backend == "python":
+        print("Otak Interpreter: Python legasi (INTERPRETER_BACKEND=python)")
+    elif cli_path:
+        print(f"Otak Interpreter: CLI baharu (Rust) -> {cli_path}")
+    else:
+        print("Otak Interpreter: Python legasi (CLI baharu tidak dijumpai)")
     print(f"API Key        : {'TELAH DIISI' if settings.deepseek_api_key else 'KOSONG!'}")
     print(f"Suara Classic  : {settings.tts_voice}")
     print(f"Enjin STT      : {settings.stt_engine} (Whisper fallback: {settings.whisper_model}/{settings.whisper_device})")

@@ -18,6 +18,7 @@ from brain_helpers import (
 )
 from checkpoint_manager import rollback_last_checkpoint
 from config import BASE_DIR, Settings, build_system_prompt
+from open_interpreter_cli import find_interpreter_cli, run_cli_task
 from persistent_memory import MemoryManager
 from desktop_launcher import launch_desktop_app
 from playwright_launcher import match_plain_chrome_site, open_in_plain_chrome
@@ -452,6 +453,34 @@ class AgentBrain:
 
         return self._execute_interpreter(text)
 
+    def _should_use_cli(self) -> bool:
+        """Guna CLI Open Interpreter baharu (Rust) jika tiada interpreter legasi disuntik."""
+        backend = (getattr(self.settings, "interpreter_backend", "auto") or "auto").strip().lower()
+        if backend == "python":
+            return False
+        # Interpreter legasi yang disuntik (ujian/kustom) diutamakan untuk keserasian.
+        if self._interpreter is not None:
+            return False
+        if backend == "cli":
+            return True
+        return find_interpreter_cli() is not None
+
+    def _build_skill_context(self, command: str) -> str:
+        skills_dir = self.settings.memory_root / "skills"
+        skill_ctx = load_relevant_skills(command, skills_dir, max_chars=2400)
+        if not skill_ctx:
+            # Tiada padanan kata kunci — beri indeks penuh supaya AI tetap sedar
+            # semua skill yang pernah direkod.
+            return build_skill_index(skills_dir)
+        return (
+            "ARAHAN WAJIB: SKILL TUAN DI BAWAH MESTI DIIKUT SEPENUHNYA.\n"
+            "- Guna langkah, laluan fail, URL, dan nama aplikasi TEPAT seperti dalam skill.\n"
+            "- JANGAN reka langkah sendiri dan JANGAN guna lalai lain "
+            "(contoh: jangan buka KLSE Screener atau WhatsApp Web jika skill tidak menyatakannya).\n"
+            "- Jika skill menyebut aplikasi desktop (.exe / shell:AppsFolder), buka aplikasi itu "
+            "dan BUKAN laman web.\n\n" + skill_ctx
+        )
+
     def _execute_interpreter(self, command: str) -> str:
         if any(p in command.lower() for p in ("rollback perubahan", "undo perubahan", "pulih checkpoint")):
             _ok, msg = rollback_last_checkpoint(self.settings.workspace_root, BASE_DIR)
@@ -461,22 +490,33 @@ class AgentBrain:
 
         try:
             with self._exec_lock:
-                interp = self._get_interpreter()
                 skills_dir = self.settings.memory_root / "skills"
-                skill_ctx = load_relevant_skills(command, skills_dir, max_chars=2400)
-                if not skill_ctx:
-                    # Tiada padanan kata kunci — beri indeks penuh supaya AI tetap sedar
-                    # semua skill yang pernah direkod.
-                    skill_ctx = build_skill_index(skills_dir)
-                else:
-                    skill_ctx = (
-                        "ARAHAN WAJIB: SKILL TUAN DI BAWAH MESTI DIIKUT SEPENUHNYA.\n"
-                        "- Guna langkah, laluan fail, URL, dan nama aplikasi TEPAT seperti dalam skill.\n"
-                        "- JANGAN reka langkah sendiri dan JANGAN guna lalai lain "
-                        "(contoh: jangan buka KLSE Screener atau WhatsApp Web jika skill tidak menyatakannya).\n"
-                        "- Jika skill menyebut aplikasi desktop (.exe / shell:AppsFolder), buka aplikasi itu "
-                        "dan BUKAN laman web.\n\n" + skill_ctx
+                skill_ctx = self._build_skill_context(command)
+
+                if self._should_use_cli():
+                    system_prompt = build_system_prompt(
+                        self.settings, self.memory.load_memory_context()
                     )
+                    cli_prompt = (
+                        f"[ARAHAN SISTEM — WAJIB DIPATUHI]\n{system_prompt}\n\n"
+                        f"[Rujukan Skill]\n{skill_ctx}\n\n[Arahan Tuan]\n{command}"
+                    )
+                    ok, cli_text = run_cli_task(cli_prompt, self.settings)
+                    if ok and cli_text:
+                        spoken = clean_text_for_tts(cli_text)
+                        self.history.append({"user": command, "assistant": spoken})
+                        self._trim_history(self._interpreter)
+                        self.memory.record_turn(command, spoken)
+                        maybe_auto_save_skill(
+                            skills_dir, command, spoken, source="brain"
+                        )
+                        return spoken
+                    print(
+                        f"[Open Interpreter CLI gagal: {cli_text}] Beralih ke interpreter Python legasi...",
+                        flush=True,
+                    )
+
+                interp = self._get_interpreter()
                 full_cmd = f"[Rujukan Skill]\n{skill_ctx}\n\n[Arahan Tuan]\n{command}" if skill_ctx else command
                 raw = interp.chat(full_cmd, display=False, stream=False)
                 spoken = clean_text_for_tts(self._extract_reply_text(raw))

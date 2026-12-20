@@ -115,7 +115,8 @@ Sistem ini menjadikan **Abu Hanifah** — pembantu AI peribadi anda — hidup di
 - `audio_capture.py` — Tangkapan mikrofon auto-stop senyap (VAD), pengesan wake-word **"Abu Hanifah"**, dan kekunci `Space`.
 - `voice_io.py` — Transkripsi `faster-whisper` (CUDA/CPU) + Google ms-MY, dan suara `edge-tts` (`ms-MY-OsmanNeural`) + `pygame` secara *non-blocking*.
 - `antigravity_bridge.py` & `agy_runner.py` — Jambatan ke Antigravity CLI (`agy`) akaun anda serta pelancar selamat sistem tempatan (`Abu_Hanifah_Saham`, `Abu_Hanifah_Automatic`).
-- `agent_brain.py` — Penyelaras Open Interpreter + DeepSeek, pembersih Markdown untuk TTS, penapis bahasa Malaysia, dan pengesahan lisan sebelum arahan berbahaya.
+- `open_interpreter_cli.py` — Integrasi **Open Interpreter baharu (Rust/Codex CLI)** melalui `interpreter exec` (DeepSeek + harness `deepseek-tui`), dengan fallback automatik ke interpreter Python legasi.
+- `agent_brain.py` — Penyelaras Open Interpreter (CLI baharu / Python legasi) + DeepSeek, pembersih Markdown untuk TTS, penapis bahasa Malaysia, dan pengesahan lisan sebelum arahan berbahaya.
 - `brain_helpers.py` — Pembersih teks TTS, pengawal arahan merosakkan, dan pelaksana Python subprocess yang selamat.
 - `task_router.py` — Penghala pintar: tugasan ringan ke DeepSeek, tugasan berat ke Antigravity `agy`.
 - `skill_learner.py` — Perpustakaan skill belajar sendiri (`skills/learned-*.md`).
@@ -490,6 +491,81 @@ Jadual ini menyenaraikan tugasan utama, fail/fungsi yang mengendalikannya, dan c
 | *"t"* sahaja | Teruskan tugasan terakhir / sahkan tindakan tertangguh |
 | *"Rollback perubahan"* | Pulihkan checkpoint terakhir |
 
+### 7.13 Open Interpreter Baharu (Rust CLI) + QA Skills
+
+Pada Disember 2026, Open Interpreter telah ditulis semula dalam **Rust** (berasaskan Codex CLI) dengan **Harness Emulation** — ia tidak lagi bergantung pada loop kod Python lama yang kerap "suruh lain, buat lain". Abu Hanifah kini menggunakan CLI baharu ini sebagai otak utama untuk arahan suara, dengan interpreter Python legasi sebagai sandaran.
+
+**Pemasangan (sekali sahaja):**
+
+```powershell
+# 1) CLI Open Interpreter baharu (Rust) — dipasang ke %LOCALAPPDATA%\Programs\Open Interpreter
+irm https://www.openinterpreter.com/install.ps1 | iex
+interpreter --version   # mesti cetak: interpreter 0.0.71
+
+# 2) QA skill untuk pelayar web: agent-browser
+npm install -g agent-browser
+agent-browser install   # muat turun Chrome for Testing
+agent-browser skills get core
+
+# 3) QA skill untuk aplikasi desktop natif: cua-driver (trycua)
+irm https://cua.ai/driver/install.ps1 | iex
+cua-driver list-tools
+```
+
+**Konfigurasi CLI (`~/.openinterpreter/config.toml`):**
+
+```toml
+model_provider = "deepseek"
+model = "deepseek-flash"
+harness = "deepseek-tui"
+model_reasoning_effort = "low"
+sandbox_mode = "workspace-write"
+approval_policy = "never"
+
+[model_providers.deepseek]
+name = "DeepSeek"
+base_url = "https://api.deepseek.com"
+env_key = "DEEPSEEK_API_KEY"
+wire_api = "chat"
+```
+
+> **Nota penting:** Untuk DeepSeek (wire API `chat`), `interpreter exec` memerlukan `harness = "deepseek-tui"` dan flag `--chat-completions`. Tanpa harness itu, CLI memulangkan ralat *"non-Responses wire APIs require the compatibility transport"*.
+
+**Cara Abu Hanifah menggunakan CLI baharu:**
+
+- `agent_brain._execute_interpreter()` memanggil `open_interpreter_cli.run_cli_task()`:
+  `interpreter exec --skip-git-repo-check --chat-completions --sandbox <mode> -c harness="deepseek-tui" -c model_provider="deepseek" -c model="deepseek-flash" -c approval_policy="never" -o <fail> -`
+- Prompt (arahan sistem Abu Hanifah + rujukan skill + arahan Tuan) dihantar melalui **stdin**; jawapan akhir diambil daripada fail `-o`.
+- Jika CLI tiada atau gagal → **beralih automatik** ke interpreter Python legasi (`venv`).
+- Jika `interpreter_obj` disuntik (ujian/kustom) → laluan Python legasi digunakan.
+
+**Tetapan `.env` baharu:**
+
+| Kunci | Lalai | Maksud |
+| :--- | :--- | :--- |
+| `INTERPRETER_BACKEND` | `auto` | `auto` = guna CLI baharu jika dijumpai, jika tiada guna Python legasi. `cli` = paksa CLI. `python` = paksa Python legasi. |
+| `INTERPRETER_CLI_SANDBOX` | `danger-full-access` | Mod sandbox CLI: `danger-full-access` (boleh kawal laptop — buka app, PowerShell, dsb.), `workspace-write` (hadkan ke folder projek) atau `read-only`. |
+| `INTERPRETER_CLI_TIMEOUT_SECONDS` | `240` | Had masa satu tugasan CLI (30–900 saat). |
+
+**QA skills (kawalan pelayar & aplikasi natif):**
+
+| Alat | Lokasi skill | Kegunaan untuk suara |
+| :--- | :--- | :--- |
+| Bundled `qa-testing` | `~/.openinterpreter/skills/.system/qa-testing/SKILL.md` | Panduan QA: sahkan kerja dengan benar-benar mengendalikan aplikasi/laman |
+| `agent-browser` | `~/.agents/skills/agent-browser/SKILL.md` | Pelayar web: `open`, `snapshot -i`, `click @eN`, `fill`, `scroll @eN`, `screenshot`, `read`, `close` |
+| `cua-driver` (trycua) | `~/.agents/skills/cua-driver/SKILL.md` | Aplikasi desktop natif: snapshot accessibility tree, klik/taip/scroll, urus tetingkap |
+
+Contoh arahan suara yang kini boleh dikendalikan melalui kombinasi ini:
+- *"Buka laman ini dan klik butang Login"* → agent-browser (`open` → `snapshot -i` → `click`)
+- *"Skrol ke bawah dalam Chrome"* → `agent-browser scroll` atau CLI (bukan sentiasa Page Down)
+- *"Buka Notepad dan taip ayat ini"* → cua-driver (aplikasi natif) atau `pyautogui`/Win32 API
+
+**Pengesahan sebenar (20 Dis 2026):**
+- `interpreter --version` → `interpreter 0.0.71`
+- `agent-browser open example.com` + `snapshot -i` → `- link "Learn more" [ref=e1]` lalu `close`
+- `cua-driver --version` → `0.79.3`; autostart `registered (running)`
+- `AgentBrain._execute_interpreter("Jalankan arahan shell 'echo hai-dari-cli-baharu'...")` → jawapan tepat dalam **6.4 saat**
+
 ## 8. Contoh Arahan Sebenar
 
 ### 8.1 Memori & Sesi
@@ -578,4 +654,9 @@ Jadual ini menyenaraikan tugasan utama, fail/fungsi yang mengendalikannya, dan c
 | Buka URL WebRTC manual → *"Token sesi tidak sah atau tamat"* | Normal. Token dijana rawak setiap kali pelayan hidup dan hanya ada pada URL yang Chrome buka automatik (`?token=...`). Membuka `http://127.0.0.1:8765/` tanpa token (atau URL/sesi lama) ditolak. Jika port bertukar ke `8766`, bermakna masih ada sesi lama di `8765` — tutup terminal lama dahulu. |
 | Terminal kata UI bersedia tetapi Chrome tidak terbuka | Semak amaran *"integriti rendah (Low integrity)"* dalam terminal. Jika ada, folder projek membawa label sandbox yang tertinggal (sesi agen sandbox terhenti secara paksa). Jalankan sekali: `icacls "C:\Users\mypc\Desktop\Longterm Memory Project" /setintegritylevel Medium`, tutup terminal dan jalankan semula `HIDUPKAN_ABU_HANIFAH.bat`. Sistem juga cuba membaikinya secara automatik semasa startup. |
 | Gemini asyik *"Menyambung semula Gemini Live..."* | Kuota/kunci Gemini bermasalah — tukar `VOICE_MODE=classic` atau jalankan `main.py --classic` (lihat Bahagian 7.7). |
+| CLI Open Interpreter gagal: *"non-Responses wire APIs require the compatibility transport"* | DeepSeek guna wire API `chat`. Pastikan `harness = "deepseek-tui"` dalam `~/.openinterpreter/config.toml` (atau `-c harness="deepseek-tui"`) dan flag `--chat-completions` digunakan. Abu Hanifah sudah menetapkan ini secara automatik. |
+| Terminal kata *"Open Interpreter CLI gagal ... Beralih ke interpreter Python legasi"* | CLI baharu tiada/gagal; sistem jatuh ke interpreter Python lama. Semak `interpreter --version` (mesti `interpreter 0.x`), atau paksa `INTERPRETER_BACKEND=python`/`cli` dalam `.env`. |
+| `interpreter exec` berhenti dengan sandbox `workspace-write` (perintah shell ditolak) | Dasar sandbox Windows menyekat shell. Untuk kawal laptop, guna `INTERPRETER_CLI_SANDBOX=danger-full-access` (lalai Abu Hanifah). Tukar ke `workspace-write` jika mahu lebih selamat. |
+| `agent-browser` kata Chrome tidak dijumpai | Jalankan `agent-browser install` sekali untuk muat turun Chrome for Testing. |
+| `cua-driver` tidak berfungsi selepas log masuk | Semak `cua-driver autostart status`. Jika belum berjalan, jalankan `cua-driver autostart kick` (atau `cua-driver serve`). |
 

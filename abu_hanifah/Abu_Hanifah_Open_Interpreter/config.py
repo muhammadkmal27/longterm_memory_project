@@ -58,6 +58,9 @@ class Settings:
     snapshot_max_width: int = 1400
     research_enabled: bool = True
     research_max_sources: int = 3
+    interpreter_backend: str = "auto"
+    interpreter_cli_sandbox: str = "danger-full-access"
+    interpreter_cli_timeout: int = 240
 
 
 def _parse_int_tuple(raw: str) -> tuple[int, ...]:
@@ -115,6 +118,12 @@ def load_settings(env_path: Path | None = None) -> Settings:
         snapshot_max_width=max(600, min(2560, int(os.getenv("SNAPSHOT_MAX_WIDTH", "1400") or 1400))),
         research_enabled=_parse_bool(os.getenv("RESEARCH_ENABLED", "true"), default=True),
         research_max_sources=max(1, min(5, int(os.getenv("RESEARCH_MAX_SOURCES", "3") or 3))),
+        interpreter_backend=(os.getenv("INTERPRETER_BACKEND", "auto").strip().lower() or "auto"),
+        interpreter_cli_sandbox=(
+            os.getenv("INTERPRETER_CLI_SANDBOX", "danger-full-access").strip().lower()
+            or "danger-full-access"
+        ),
+        interpreter_cli_timeout=max(30, min(900, int(os.getenv("INTERPRETER_CLI_TIMEOUT_SECONDS", "240") or 240))),
     )
 
 
