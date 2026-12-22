@@ -345,3 +345,22 @@ python engagement_campaign.py --live --loop --interval-minutes 90
 `ai_campaign.py` sedang berjalan, auto-like akan **menunggu** sehingga profil bebas (elak konflik).
 Data runtime (`engagement_history.json`, `engagement_activity.log`, `logs/`) di-`.gitignore`.
 
+### ⏰ Jadual Automatik (Windows Task Scheduler)
+
+| Task | Trigger | Komponen |
+| :--- | :--- | :--- |
+| `AbuHanifahThreadsAI` | Setiap 1 jam pada :20 | Posting iklan 1.0 (`MULA_KEMPEN_AI.bat`) |
+| `AbuHanifahThreadsLike` | **Setiap 2 jam pada :50** + `StartWhenAvailable` | Auto-Like 2.0 (`wscript.exe run_hidden.vbs MULA_LIKE_AI.bat` → `--live --max-likes 2`) |
+
+- Didaftarkan pada 22 Dis 2026; `run_hidden.vbs` menerima argumen nama `.bat` (`run_hidden.vbs MULA_LIKE_AI.bat`).
+- Ofset :50 dipilih supaya tidak bertembung dengan posting 1.0 pada :20.
+- Semak / kawal:
+
+```powershell
+Get-ScheduledTaskInfo -TaskName "AbuHanifahThreadsLike"
+Start-ScheduledTask -TaskName "AbuHanifahThreadsLike"      # jalankan sekarang
+Disable-ScheduledTask -TaskName "AbuHanifahThreadsLike"    # hentikan sementara
+```
+
+Log: `logs\engagement_run.log`; ringkasan: `python engagement_campaign.py --history`.
+
