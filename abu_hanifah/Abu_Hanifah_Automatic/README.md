@@ -253,3 +253,95 @@ Bila tiba waktu malam atau ingin berehat:
 | `--headless` | Jalankan pelayar di latar belakang (lalai) |
 | `--dry-run` | Uji simulasi tanpa menekan butang hantar di Threads sebenar |
 
+---
+
+## 🆕 Kempen Threads 2.0 — Fasa 1: Auto-Like Berpandukan AI
+
+Fasa 1 (dah siap): **cari post Threads, nilai dengan AI, dan like post yang betul sahaja** —
+individu Malaysia yang bertanya tentang kelas English / cara praktis English.
+Fasa 2 (belum dibuat): komen automatik dengan ayat copywriting kita, hanya selepas Fasa 1 disahkan tepat.
+
+### Idea & aliran
+
+```
+Carian Threads (Playwright headless, profil threads_profile yang sama)
+  → kumpul post baharu (buang pendua & yang pernah dinilai)
+  → DeepSeek nilai setiap post: LIKE atau SKIP
+  → semakan "Based in: Malaysia" (menu More → About this profile)
+  → LIKE hanya post lulus (maks 2 setiap pusingan + jeda 18-40s)
+  → semua keputusan direkod ke engagement_history.json
+```
+
+**Kriteria LIKE (yang AI diajar melalui contoh):**
+- Individu biasa yang **mencari kelas / cikgu / tempat belajar English** (termasuk kelas dewasa, online)
+- **Bertanya macam mana nak praktis / improve / fasih English**
+- Meminta cadangan atau pengalaman orang lain tentang belajar English
+
+**Kriteria SKIP (ditolak):**
+- Iklan / promosi: guru/pusat tuisyen buka slot pendaftaran, "DM/comment", "saya ajar", harga, diskaun
+- Bukan tentang belajar English (contoh: kelas Mandarin, matematik, cari kerja)
+- Berbahasa Indonesia / jelas bukan pengguna Malaysia ("les privat", "bimbel", "mau nawarin", Bandung, dll.)
+- Engagement bait, giveaway, spam
+
+**Semakan Malaysia:** setiap calon lulus AI disemak profilnya (`More → About this profile → Based in`).
+Hanya `Based in: Malaysia` diluluskan. Jika profil tiada tetapan lokasi, kandungan berbahasa Melayu
+Malaysia digunakan sebagai ganti; jika tiada juga → SKIP.
+
+**Scan berterusan?** Tidak — lebih selamat & menjimatkan: setiap pusingan hanya **2 query berputar**
+(10 query BM: *nak cari kelas english, kelas english dewasa, macam mana nak praktis english, nak improve
+english, belajar english sendiri, nak fasih english, cari kelas english, praktis speaking english,
+nak belajar english, kelas english online*), buang post yang pernah dinilai (tiada like berulang),
+maksimum **2 like** setiap pusingan dengan jeda manusia sebenar. Boleh dijadualkan (cth setiap 90 minit)
+atau jalankan secara manual.
+
+> ⚠️ **Mod lalai ialah DRY-RUN** — tiada Like ditekan. Mesti tambah `--live` untuk like sebenar.
+
+### Cara guna
+
+```powershell
+cd "C:\Users\mypc\Desktop\Longterm Memory Project\abu_hanifah\Abu_Hanifah_Automatic"
+
+# 1) Ujian (tiada like ditekan — hanya lapor cadangan AI + semakan Malaysia)
+python engagement_campaign.py --dry-run
+
+# 2) Ujian satu query tertentu
+python engagement_campaign.py --dry-run --query "nak cari kelas english"
+
+# 3) LIKE sebenar (maks 2 setiap pusingan)
+python engagement_campaign.py --live --max-likes 2
+
+# 4) Lihat sejarah like & keputusan
+python engagement_campaign.py --history
+
+# 5) Berjalan berterusan setiap 90 minit (tutup terminal untuk berhenti)
+python engagement_campaign.py --live --loop --interval-minutes 90
+
+# Atau klik dua kali: MULA_LIKE_AI.bat (--live --max-likes 2, log ke logs\engagement_run.log)
+```
+
+| Flag | Fungsi |
+| :--- | :--- |
+| `--dry-run` | Nilai & lapor sahaja (lalai) — tiada like |
+| `--live` | Tekan Like sebenar pada post lulus |
+| `--max-likes N` | Had like setiap pusingan (lalai 2) |
+| `--query "..."` | Query carian khusus (boleh ulang) |
+| `--queries-per-run N` | Bilangan query berputar setiap pusingan (lalai 2) |
+| `--show-browser` | Papar Chrome untuk debugging |
+| `--no-malaysia-check` | Matikan semakan Based in (tidak disyorkan) |
+| `--loop --interval-minutes N` | Berjalan berulang setiap N minit |
+| `--history` | Ringkasan sejarah like & keputusan |
+
+### Modul
+
+| Fail | Fungsi |
+| :--- | :--- |
+| [`engagement_filter.py`](engagement_filter.py) | Prompt AI + panggilan DeepSeek (batch JSON), fallback heuristik (corak iklan & carian BM) |
+| [`liker.py`](liker.py) | Playwright: `collect_posts`, `check_profile_based_in`, `open_post_and_like`, tunggu profil bebas |
+| [`engagement_campaign.py`](engagement_campaign.py) | Runner: query berputar, AI, semakan Malaysia, like, sejarah |
+| [`test_engagement_filter.py`](test_engagement_filter.py) | 13 ujian unit (heuristik contoh sebenar, AI JSON, fallback, dry-run/live, skip bukan-Malaysia) |
+| `MULA_LIKE_AI.bat` | Pelancar satu klik (`--live --max-likes 2`) |
+
+**Nota keselamatan:** profil Chrome `threads_profile` dikongsi dengan kempen posting 1.0. Jika
+`ai_campaign.py` sedang berjalan, auto-like akan **menunggu** sehingga profil bebas (elak konflik).
+Data runtime (`engagement_history.json`, `engagement_activity.log`, `logs/`) di-`.gitignore`.
+

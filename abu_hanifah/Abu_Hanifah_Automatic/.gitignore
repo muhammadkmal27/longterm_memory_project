@@ -5,3 +5,8 @@ __pycache__/
 bot_activity.log
 posts_history.json
 
+# Kempen Threads 2.0 (auto-like) — data runtime
+engagement_history.json
+engagement_activity.log
+logs/
+

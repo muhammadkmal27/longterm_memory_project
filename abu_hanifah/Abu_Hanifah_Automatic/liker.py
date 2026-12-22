@@ -1,0 +1,344 @@
+"""Playwright automation for Threads Campaign 2.0 — Stage 1: Auto-Like.
+
+Menggunakan profil Chrome kekal yang SAMA dengan kempen Threads 1.0
+(`threads_profile/`). Modul ini:
+  * mencari post Threads melalui carian (Playwright headless)
+  * membaca status butang Like/Unlike
+  * menyemak lokasi profil melalui menu "More -> About this profile -> Based in"
+  * menekan Like pada post yang diluluskan AI (dan disahkan Malaysia)
+"""
+
+from __future__ import annotations
+
+from contextlib import contextmanager
+import re
+import subprocess
+import time
+from urllib.parse import quote_plus
+
+from playwright.sync_api import sync_playwright
+
+import config
+from browser import open_persistent_context
+
+_CARD_JS = """el => {
+  const links = Array.from(el.querySelectorAll('a')).map(a => a.getAttribute('href') || '');
+  const userLink = links.find(h => /^\\/@[^\\/]+\\/?$/.test(h)) || '';
+  const postLink = links.find(h => /\\/post\\//.test(h)) || '';
+  const lines = el.innerText.split('\\n').map(s => s.trim()).filter(Boolean);
+  const likeBtn = Array.from(el.querySelectorAll('[role=button],button')).find(b => {
+    const t = b.querySelector('svg title');
+    return t && (t.textContent === 'Like' || t.textContent === 'Unlike');
+  });
+  const likeTitle = likeBtn && likeBtn.querySelector('svg title') ? likeBtn.querySelector('svg title').textContent : '';
+  return {userLink, postLink, lines, likeTitle};
+}"""
+
+_FIRST_LIKE_STATE_JS = """() => {
+  const els = Array.from(document.querySelectorAll('[role=button],button')).filter(el => {
+    const t = el.querySelector('svg title');
+    return t && (t.textContent === 'Like' || t.textContent === 'Unlike')
+      && el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0;
+  });
+  return els.length ? els[0].querySelector('svg title').textContent : '';
+}"""
+
+_PROFILE_MORE = 'div[role=button]:has(svg title:text-is("More")), button:has(svg title:text-is("More"))'
+_LIKE_VISIBLE = (
+    'div[role=button]:has(svg title:text-is("Like")):visible, '
+    'button:has(svg title:text-is("Like")):visible'
+)
+
+
+# ---------------------------------------------------------------------------
+# Profil Chrome dikongsi dengan kempen posting (elak konflik)
+# ---------------------------------------------------------------------------
+
+def is_profile_in_use() -> bool:
+    """True jika ada Chrome lain sedang menggunakan folder threads_profile."""
+    script = (
+        "@(Get-CimInstance Win32_Process -Filter \"Name='chrome.exe'\" "
+        "| Where-Object { $_.CommandLine -like '*threads_profile*' "
+        "and $_.CommandLine -notlike '*--type=*' }).Count"
+    )
+    try:
+        out = subprocess.run(
+            ["powershell", "-NoProfile", "-Command", script],
+            capture_output=True,
+            text=True,
+            timeout=20,
+        ).stdout.strip()
+        return out.isdigit() and int(out) > 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def wait_for_profile_free(wait_seconds: int = 180) -> bool:
+    """Tunggu sehingga profil Threads bebas. Returns True bila bebas."""
+    deadline = time.time() + max(0, wait_seconds)
+    announced = False
+    while time.time() < deadline:
+        if not is_profile_in_use():
+            return True
+        if not announced:
+            print(
+                "[*] Profil threads_profile sedang digunakan (kempen posting berjalan). "
+                "Menunggu sehingga siap...",
+                flush=True,
+            )
+            announced = True
+        time.sleep(5)
+    return not is_profile_in_use()
+
+
+@contextmanager
+def threads_context(headless: bool = True, wait_seconds: int = 180):
+    """Buka context Playwright kekal selepas memastikan profil tidak dikunci."""
+    wait_for_profile_free(wait_seconds)
+    with sync_playwright() as p:
+        ctx = open_persistent_context(p, headless=headless)
+        try:
+            yield ctx
+        finally:
+            try:
+                ctx.close()
+            except Exception:
+                pass
+
+
+# ---------------------------------------------------------------------------
+# Pencarian & penghuraian kad post
+# ---------------------------------------------------------------------------
+
+def clean_post_text(lines: list[str]) -> str:
+    """Buang nama pengguna, masa, butang Translate dan kiraan daripada teks post."""
+    if not lines:
+        return ""
+    parts = lines[2:] if len(lines) >= 3 else lines
+    out: list[str] = []
+    for raw in parts:
+        line = (raw or "").strip()
+        if not line:
+            continue
+        if line.lower() == "translate":
+            continue
+        if re.fullmatch(r"[\d.,]+[KkMm]?", line):
+            break
+        if line.lower() in ("follow", "following"):
+            continue
+        out.append(line)
+    text = " ".join(out)
+    text = re.sub(r"\s*Translate\s*$", "", text, flags=re.IGNORECASE)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def get_own_username(page) -> str:
+    """Cari nama pengguna akaun yang sedang log masuk daripada ikon nav Profile."""
+    try:
+        result = page.evaluate(
+            """() => {
+              for (const a of document.querySelectorAll('a[href^="/@"]')) {
+                const t = a.querySelector('svg title');
+                if (t && t.textContent === 'Profile') return a.getAttribute('href') || '';
+              }
+              return '';
+            }"""
+        )
+    except Exception:
+        return ""
+    return (result or "").strip("/").lstrip("@")
+
+
+def collect_posts(
+    page,
+    query: str,
+    limit: int = config.LIKE_MAX_CANDIDATES_PER_QUERY,
+    scroll_rounds: int = config.LIKE_SCROLL_ROUNDS,
+) -> list[dict]:
+    """Cari Threads untuk `query` dan pulangkan senarai post (tanpa pendua)."""
+    url = f"{config.THREADS_URL}/search?q={quote_plus(query)}"
+    try:
+        page.goto(url, wait_until="domcontentloaded", timeout=config.PAGE_TIMEOUT_MS)
+    except Exception as exc:
+        print(f"[!] Gagal buka carian '{query}': {exc}")
+        return []
+    page.wait_for_timeout(4500)
+
+    found: list[dict] = []
+    seen_urls: set[str] = set()
+    for round_idx in range(max(0, scroll_rounds) + 1):
+        cards = page.locator('div[data-pressable-container="true"]')
+        try:
+            count = cards.count()
+        except Exception:
+            count = 0
+        for idx in range(count):
+            if len(found) >= limit:
+                break
+            try:
+                data = cards.nth(idx).evaluate(_CARD_JS)
+            except Exception:
+                continue
+            post_link = (data.get("postLink") or "").strip()
+            user_link = (data.get("userLink") or "").strip()
+            if not post_link or "/post/" not in post_link or not user_link:
+                continue
+            text = clean_post_text(data.get("lines") or [])
+            if not text or len(text) < 12:
+                continue
+            full_url = post_link if post_link.startswith("http") else f"{config.THREADS_URL}{post_link}"
+            key = full_url.rstrip("/")
+            if key in seen_urls:
+                continue
+            seen_urls.add(key)
+            found.append(
+                {
+                    "username": user_link.strip("/").lstrip("@"),
+                    "post_url": full_url,
+                    "key": post_link.rstrip("/"),
+                    "text": text,
+                    "like_state": data.get("likeTitle") or "",
+                    "query": query,
+                }
+            )
+        if len(found) >= limit or round_idx >= scroll_rounds:
+            break
+        try:
+            page.mouse.wheel(0, 1800)
+            page.wait_for_timeout(2200)
+        except Exception:
+            break
+    return found
+
+
+# ---------------------------------------------------------------------------
+# Semakan Malaysia melalui "About this profile"
+# ---------------------------------------------------------------------------
+
+def parse_based_in(dialog_text: str) -> str:
+    """Ambil nilai 'Based in' daripada teks dialog About this profile."""
+    text = (dialog_text or "").replace("\r", "")
+    match = re.search(r"Based\s+in\s*\n\s*([^\n]+)", text, re.IGNORECASE)
+    if match:
+        return re.sub(r"\s+", " ", match.group(1)).strip()
+    match = re.search(r"Based\s+in\s*[:\-]?\s*([A-Za-z][^\n]{1,40})", text, re.IGNORECASE)
+    return re.sub(r"\s+", " ", match.group(1)).strip() if match else ""
+
+
+def _read_about_profile_dialog(page) -> str:
+    """Buka menu More profil -> About this profile -> baca teks dialog."""
+    try:
+        more = page.locator(_PROFILE_MORE)
+        total = more.count()
+    except Exception:
+        return ""
+    for idx in range(total):
+        el = more.nth(idx)
+        try:
+            if not el.is_visible():
+                continue
+            box = el.bounding_box()
+            if not box or box["y"] < 100:
+                continue  # buang menu lajur di bar atas
+            el.click(timeout=4000)
+            page.wait_for_timeout(900)
+        except Exception:
+            continue
+        try:
+            about = page.get_by_text("About this profile", exact=True)
+            if about.count() > 0:
+                about.first.click()
+                page.wait_for_timeout(1200)
+                dialog = page.locator('div[role="dialog"]').first
+                try:
+                    dialog.wait_for(state="visible", timeout=3000)
+                except Exception:
+                    pass
+                text = dialog.inner_text()
+                if text.strip():
+                    return text
+                # fallback: kad dialog mungkin di portal lain
+                body = page.inner_text("body")
+                if "Based in" in body and "Joined" in body:
+                    return body[-600:]
+            try:
+                page.keyboard.press("Escape")
+            except Exception:
+                pass
+        except Exception:
+            try:
+                page.keyboard.press("Escape")
+            except Exception:
+                pass
+    return ""
+
+
+def check_profile_based_in(context, username: str) -> tuple[str, str]:
+    """Returns (status, value): status 'malaysia' | 'other' | 'unknown'."""
+    handle = (username or "").strip().lstrip("@")
+    if not handle:
+        return "unknown", ""
+    page = None
+    try:
+        page = context.new_page()
+        page.goto(
+            f"{config.THREADS_URL}/@{handle}",
+            wait_until="domcontentloaded",
+            timeout=config.PAGE_TIMEOUT_MS,
+        )
+        page.wait_for_timeout(2500)
+        based = parse_based_in(_read_about_profile_dialog(page))
+        if not based:
+            based = parse_based_in(_read_about_profile_dialog(page))
+        if not based:
+            return "unknown", ""
+        if "malaysia" in based.lower():
+            return "malaysia", based
+        return "other", based
+    except Exception as exc:  # noqa: BLE001
+        return "unknown", f"ralat: {exc}"
+    finally:
+        if page is not None:
+            try:
+                page.close()
+            except Exception:
+                pass
+
+
+# ---------------------------------------------------------------------------
+# Like pada post (melalui halaman permalink)
+# ---------------------------------------------------------------------------
+
+def open_post_and_like(context, post_url: str, dry_run: bool = False) -> tuple[bool, str]:
+    """Buka halaman post dan tekan Like. Returns (ok, status).
+
+    Dalam mod dry_run: hanya semak status Like semasa tanpa menekan butang.
+    """
+    page = None
+    try:
+        page = context.new_page()
+        page.goto(post_url, wait_until="domcontentloaded", timeout=config.PAGE_TIMEOUT_MS)
+        page.wait_for_timeout(3500)
+        state = page.evaluate(_FIRST_LIKE_STATE_JS)
+        if state == "Unlike":
+            return True, "sudah disukai"
+        if state != "Like":
+            return False, "butang Like tidak dijumpai"
+        if dry_run:
+            return True, "dry-run (belum ditekan)"
+
+        page.locator(_LIKE_VISIBLE).first.click(timeout=6000)
+        deadline = time.time() + 6
+        while time.time() < deadline:
+            page.wait_for_timeout(600)
+            if page.evaluate(_FIRST_LIKE_STATE_JS) == "Unlike":
+                return True, "like berjaya"
+        return False, "status Like tidak bertukar kepada Unlike"
+    except Exception as exc:  # noqa: BLE001
+        return False, f"ralat: {exc}"
+    finally:
+        if page is not None:
+            try:
+                page.close()
+            except Exception:
+                pass

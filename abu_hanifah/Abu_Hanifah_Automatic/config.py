@@ -25,3 +25,29 @@ PAGE_TIMEOUT_MS = 45000
 TYPING_DELAY_MS = 25
 HEADLESS_MODE = True  # True = Chrome berjalan di latar belakang tanpa kacau skrin
 
+# ============================================================
+# Kempen Threads 2.0 — Fasa 1: Auto-Like (AI curation)
+# ============================================================
+ENGAGEMENT_FILE = BASE_DIR / "engagement_history.json"
+ENGAGEMENT_LOG_FILE = BASE_DIR / "engagement_activity.log"
+
+# Carian berputar setiap pusingan (Bahasa Melayu — sasaran pengguna Malaysia)
+LIKE_QUERIES = [
+    "nak cari kelas english",
+    "kelas english dewasa",
+    "macam mana nak praktis english",
+    "nak improve english",
+    "belajar english sendiri",
+    "nak fasih english",
+    "cari kelas english",
+    "praktis speaking english",
+    "nak belajar english",
+    "kelas english online",
+]
+LIKE_QUERIES_PER_RUN = 2          # bilangan carian setiap pusingan
+LIKE_MAX_PER_RUN = 3              # had like setiap pusingan (elak spam)
+LIKE_MAX_CANDIDATES_PER_QUERY = 15
+LIKE_DELAY_MIN_SECONDS = 18       # jeda antara like (manusia sebenar)
+LIKE_DELAY_MAX_SECONDS = 40
+LIKE_SCROLL_ROUNDS = 2            # berapa kali scroll senarai carian
+
