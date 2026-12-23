@@ -19,6 +19,32 @@ Sistem automasi hantaran promosi ke **Threads** khas untuk mempromosikan **Bijak
 
 ---
 
+## 📊 Ringkasan 3 Kempen Threads (1.0 vs 2.0 Auto-Like vs 2.0 Auto-Komen)
+
+| Aspek | **1.0 — Auto-Post AI** | **2.0 Fasa 1 — Auto-Like (Filter AI)** | **2.0 Fasa 2 — Auto-Komen** |
+| :--- | :--- | :--- | :--- |
+| **Tujuan** | Hantar post iklan promosi BijakEnglish setiap jam | Cari & like post orang yang betul-betul berminat belajar English | Komen copywriting promosi pada setiap post yang telah di-like |
+| **Apa yang dibuat di Threads** | Cipta post baharu (teks + imej) di akaun sendiri | Cari post melalui 12 query BM, like post yang lulus | Buka permalink post di-like, balas (Reply) dengan copywriting |
+| **Sumber kandungan** | DeepSeek jana ayat baharu setiap jam (3 variasi `variasi_iklan.md` + `templates_v*.py`) | Tiada kandungan dijana — hanya **penilaian** post orang lain | **Satu copywriting tetap** dalam `config.COMMENT_TEXT` (tiada AI) |
+| **Guna AI?** | ✅ Ya — DeepSeek jana ayat segar setiap pusingan | ✅ Ya — DeepSeek nilai LIKE/SKIP (batch JSON) + fallback heuristik | ❌ Tidak — teks sama untuk semua post |
+| **Sasaran / penapis** | Tiada (post iklan ke akaun sendiri) | Individu **Malaysia** (`Based in: Malaysia` / teks BM Malaysia) yang bertanya tentang kelas English / cara praktis English / cara ajar anak English; **tolak** iklan guru/tuisyen, kandungan Indonesia, engagement bait | Hanya post yang **sudah lulus** Fasa 1 (di-like) — belum dikomen & belum had cubaan |
+| **Mod lalai** | Automatik (tiada flag perlu) | `--dry-run` (lalai) — perlu `--live` untuk like sebenar | `--dry-run` (lalai) — perlu `--live` untuk komen sebenar |
+| **Had kadar** | 1 post setiap jam (+ jitter ±5 minit) | **Tanpa had like** setiap pusingan (laluan berjadual), jeda **18–40 saat** antara like, semua 12 query dijalankan | **3 komen/pusingan**, **12 komen/hari**, jeda rawak **4–10 minit**, waktu aktif **9 pagi–11 malam**, maks 2 cubaan/post, elak komen berganda |
+| **Saringan tarikh** | — | Carian **Recent** (hanya post **hari ini**, diutamakan) + carian **Top** | — |
+| **Kekerapan / Task** | Setiap 1 jam pada **:20** — `AbuHanifahThreadsAI` | Setiap 2 jam pada **:50** — `AbuHanifahThreadsLike` | Setiap 1 jam pada **:25** — `AbuHanifahThreadsComment` |
+| **Pelancar** | `MULA_KEMPEN_AI.bat` → `ai_campaign.py --variation 3` | `MULA_LIKE_AI.bat` → `engagement_campaign.py --live --max-likes 0 --queries-per-run 999` | `MULA_KOMEN_AI.bat` → `engagement_comment.py --live --max-comments 3` |
+| **Modul utama** | `ai_campaign.py`, `ai_copywriter.py`, `generator.py`, `browser.py` | `engagement_campaign.py`, `engagement_filter.py`, `liker.py` | `engagement_comment.py`, `commenter.py` |
+| **Data / sejarah** | `posts_history.json` | `engagement_history.json` (`seen` + `likes`) | `comment_history.json` (`comments` + `attempts`) |
+| **Log** | `bot_activity.log`, `logs\campaign_run.log` | `engagement_activity.log`, `logs\engagement_run.log` | `comment_activity.log`, `logs\comment_run.log` |
+| **Profil Chrome** | `threads_profile/` (headless) | `threads_profile/` (menunggu jika posting sedang jalan) | `threads_profile/` (menunggu jika posting/like sedang jalan) |
+| **Semak status** | `Get-ScheduledTaskInfo -TaskName "AbuHanifahThreadsAI"` | `python engagement_campaign.py --status` / `--history` | `python engagement_comment.py --status` / `--history` |
+| **Ujian unit** | `test_ai_copywriter.py`, `test_generator.py` | `test_engagement_filter.py` | `test_engagement_comment.py` |
+
+> **Aliran penuh:** **1.0** promosi iklan sendiri setiap jam · **2.0 Fasa 1** (penapis AI) pilih & like post orang Malaysia yang berminat → **2.0 Fasa 2** (tanpa AI) komen copywriting pada post yang telah di-like.
+> Ketiga-tiga task berkongsi satu profil `threads_profile/` — jadual diofsetkan (:20 post, :25 komen, :50 like) dan setiap task menunggu profil bebas jika berlaku pertindihan.
+
+---
+
 ## ⚡ Ciri-Ciri Utama
 
 1. **Variasi Ayat Pintar (Dynamic Copywriting)**:
