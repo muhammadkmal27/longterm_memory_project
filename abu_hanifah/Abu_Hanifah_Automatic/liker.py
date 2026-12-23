@@ -273,6 +273,12 @@ def _read_about_profile_dialog(page) -> str:
     return ""
 
 
+def _is_blank_based_in(based: str) -> bool:
+    """True bila profil tidak menyiarkan lokasi (cth 'Not shared') — bukan negara lain."""
+    value = (based or "").strip().lower().strip(".")
+    return value in {"", "not shared", "not set", "not specified", "n/a", "na", "-", "none", "unknown", "private"}
+
+
 def check_profile_based_in(context, username: str) -> tuple[str, str]:
     """Returns (status, value): status 'malaysia' | 'other' | 'unknown'."""
     handle = (username or "").strip().lstrip("@")
@@ -290,7 +296,9 @@ def check_profile_based_in(context, username: str) -> tuple[str, str]:
         based = parse_based_in(_read_about_profile_dialog(page))
         if not based:
             based = parse_based_in(_read_about_profile_dialog(page))
-        if not based:
+        if _is_blank_based_in(based):
+            # 'Not shared' / kosong = tiada maklumat, bukan negara lain — biar kandungan
+            # berbahasa Melayu Malaysia menjadi penentu di runner.
             return "unknown", ""
         if "malaysia" in based.lower():
             return "malaysia", based

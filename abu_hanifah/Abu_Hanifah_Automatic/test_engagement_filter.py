@@ -46,6 +46,27 @@ class TestEngagementHelpers(unittest.TestCase):
         self.assertFalse(ef.content_looks_malaysian("I want to find an English class in Jakarta"))
         self.assertFalse(ef.content_looks_malaysian("Mau nawarin kursus untuk TK, SD, SMP SMA"))
 
+    def test_blank_based_in_is_unknown_not_other_country(self) -> None:
+        """'Not shared' bukan negara lain — perlu jatuh ke heuristik kandungan BM."""
+        from liker import _is_blank_based_in
+
+        for blank in ("", "Not shared", "not set", "N/A", "-", "None"):
+            self.assertTrue(_is_blank_based_in(blank), blank)
+        for real in ("Malaysia", "Indonesia", "Georgia", "Singapore"):
+            self.assertFalse(_is_blank_based_in(real), real)
+
+    def test_parent_question_about_teaching_child_english(self) -> None:
+        self.assertTrue(
+            ef._SEEK_RE.search(
+                "serious question. macam mana nak ajar anak membaca bahasa english ekkk . sape2 boleh share tak"
+            )
+        )
+        self.assertFalse(
+            ef.looks_like_ad(
+                "serious question. macam mana nak ajar anak membaca bahasa english ekkk . sape2 boleh share tak"
+            )
+        )
+
 
 class TestHeuristicFilter(unittest.TestCase):
     def test_like_examples_from_user(self) -> None:
@@ -55,6 +76,10 @@ class TestHeuristicFilter(unittest.TestCase):
             "nak cari kelas untuk anak belajar english..speaking writing and reading",
             "Macam mana nak improve English in the fastest way?",
             "Ada ke english class utk dewasa ek? Rasa macam nak improve english utk diri sendiri. Online class pun boleh",
+            # Contoh pengguna: ibu bapa bertanya cara ajar anak membaca English
+            "serious question. macam mana nak ajar anak membaca bahasa english ekkk . sape2 boleh share tak",
+            # Contoh pengguna: individu fluent minta cara improve english
+            "Korang yang fluent english, tolong bagitau cara i nak improve english. Apa patut i buat. I ni faham je orang speak english, baca semua reti lah. Cuma kalau nak tulis dan speaking tu lah lemah sikit.",
         ]
         for text in cases:
             like, intent, _reason = ef.heuristic_like(text)

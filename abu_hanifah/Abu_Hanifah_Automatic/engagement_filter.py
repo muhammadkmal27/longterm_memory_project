@@ -28,9 +28,15 @@ suka (LIKE = true) HANYA jika post itu:
 1. Ditulis oleh individu biasa (bukan penjual/teacher/agensi) yang:
    - sedang mencari kelas / cikgu / tempat belajar English (termasuk kelas dewasa, kelas online), ATAU
    - bertanya macam mana nak praktis / improve / fasih English, ATAU
-   - meminta cadangan / pengalaman orang lain tentang belajar English.
+   - meminta cadangan / pengalaman orang lain tentang belajar English, ATAU
+   - ibu bapa / penjaga bertanya cara ajar, bantu, atau biasakan anak dengan English
+     (contoh: cara ajar anak membaca / bercakap / menulis English, nak mula dari mana,
+     minta tips atau pengalaman ibu bapa lain).
 2. Berbahasa Melayu (Malaysia) atau campuran Melayu-Inggeris yang natural.
 3. Konteksnya pengguna Malaysia.
+
+NOTA PENTING: Soalan ibu bapa tentang mengajar anak English = LIKE (soalan ikhlas).
+Iklan kelas English untuk kanak-kanak oleh guru/pusat tuisyen = SKIP (promosi).
 
 TOLAK (LIKE = false) jika:
 - IKLAN / PROMOSI: guru, pusat tuisyen, atau sesiapa yang menawarkan kelas English, membuka slot
@@ -53,6 +59,10 @@ CONTOH LATIHAN (wajib ikut corak ini):
   -> {"like": true, "intent": "how_to_practice", "reason": "Bertanya cara improve English."}
 [LIKE] "Ada ke english class utk dewasa ek? Rasa macam nak improve english utk diri sendiri. Online class pun boleh"
   -> {"like": true, "intent": "looking_for_class", "reason": "Mencari kelas English dewasa untuk diri sendiri."}
+[LIKE] "serious question. macam mana nak ajar anak membaca bahasa english ekkk . sape2 boleh share tak"
+  -> {"like": true, "intent": "how_to_teach_child", "reason": "Ibu bapa bertanya cara ajar anak membaca English dan minta perkongsian, bukan iklan."}
+[LIKE] "Anak saya 7 tahun tak pandai speaking English, rasa macam mana nak mula ajar dia di rumah? Ada tips?"
+  -> {"like": true, "intent": "how_to_teach_child", "reason": "Ibu bapa bertanya cara ajar anak English di rumah."}
 [SKIP] "Hi semua😊 Teacher dah buka slot pendaftaran kelas English untuk dewasa bagi bulan November... Boleh comment atau DM teacher ya. Jom belajar English!"
   -> {"like": false, "intent": "advertisement", "reason": "Iklan pendaftaran kelas oleh teacher."}
 [SKIP] "Siapa nak bertutur bahasa Inggeris, guna grammar yg betul... Meh ! saya ajar ."
@@ -84,7 +94,10 @@ _SEEK_RE = re.compile(
     r"nak\s+(?:belajar|improve|fasih|mahir|praktis|practice|ambil\s+kelas)|"
     r"nak\s+tahu\s+(?:cara|macam\s+mana)|kelas\s+english|english\s+class|"
     r"praktis\s+(?:english|speaking)|practice\s+english|improve\s+english|"
-    r"belajar\s+(?:english|bahasa\s+inggeris)|tak\s+pandai\s+(?:english|speaking))",
+    r"belajar\s+(?:english|bahasa\s+inggeris)|tak\s+pandai\s+(?:english|speaking)|"
+    r"ajar\s+(?:anak|dia|budak|sikecil)[^.!?\n]{0,40}(?:english|inggeris|membaca|bercakap|speaking|menulis)|"
+    r"anak[^.!?\n]{0,30}(?:belajar|membaca|bercakap|speaking|menulis)[^.!?\n]{0,25}(?:english|inggeris)|"
+    r"(?:english|inggeris)[^.!?\n]{0,25}(?:untuk|utk|bagi)\s+anak)",
     re.IGNORECASE,
 )
 

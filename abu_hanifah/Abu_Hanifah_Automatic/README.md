@@ -276,6 +276,8 @@ Carian Threads (Playwright headless, profil threads_profile yang sama)
 - Individu biasa yang **mencari kelas / cikgu / tempat belajar English** (termasuk kelas dewasa, online)
 - **Bertanya macam mana nak praktis / improve / fasih English**
 - Meminta cadangan atau pengalaman orang lain tentang belajar English
+- **Ibu bapa / penjaga bertanya cara ajar, bantu, atau biasakan anak dengan English**
+  (contoh: *"macam mana nak ajar anak membaca bahasa english"*, minta tips/pengalaman ibu bapa lain)
 
 **Kriteria SKIP (ditolak):**
 - Iklan / promosi: guru/pusat tuisyen buka slot pendaftaran, "DM/comment", "saya ajar", harga, diskaun
@@ -284,8 +286,9 @@ Carian Threads (Playwright headless, profil threads_profile yang sama)
 - Engagement bait, giveaway, spam
 
 **Semakan Malaysia:** setiap calon lulus AI disemak profilnya (`More → About this profile → Based in`).
-Hanya `Based in: Malaysia` diluluskan. Jika profil tiada tetapan lokasi, kandungan berbahasa Melayu
-Malaysia digunakan sebagai ganti; jika tiada juga → SKIP.
+Hanya `Based in: Malaysia` diluluskan. Jika profil tiada tetapan lokasi (`Not shared` / kosong),
+kandungan berbahasa Melayu Malaysia digunakan sebagai ganti; jika tiada juga → SKIP.
+Negara lain (cth `Based in: Georgia`, `Indonesia`) → SKIP.
 
 **Scan berterusan?** Tidak — lebih selamat & menjimatkan: setiap pusingan hanya **2 query berputar**
 (10 query BM: *nak cari kelas english, kelas english dewasa, macam mana nak praktis english, nak improve
