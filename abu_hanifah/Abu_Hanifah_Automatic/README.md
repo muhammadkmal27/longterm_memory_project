@@ -264,12 +264,14 @@ Fasa 2 (belum dibuat): komen automatik dengan ayat copywriting kita, hanya selep
 ### Idea & aliran
 
 ```
-Carian Threads (Playwright headless, profil threads_profile yang sama)
+Carian Threads untuk setiap query (Playwright headless, profil threads_profile yang sama)
+  ├─ carian "Recent" (filter=recent) → hanya post bertarikh HARI INI (diutamakan dahulu)
+  └─ carian lalai (Top) → post relevan lain (seperti sebelum ini)
   → kumpul post baharu (buang pendua & yang pernah dinilai)
   → DeepSeek nilai setiap post: LIKE atau SKIP
   → semakan "Based in: Malaysia" (menu More → About this profile)
   → LIKE hanya post lulus (tanpa had dalam laluan berjadual + jeda 18-40s)
-  → semua keputusan direkod ke engagement_history.json
+  → semua keputusan direkod ke engagement_history.json (termasuk post_date)
 ```
 
 **Kriteria LIKE (yang AI diajar melalui contoh):**
@@ -301,6 +303,14 @@ Laluan berjadual (`MULA_LIKE_AI.bat`) kini menggunakan `--max-likes 0 --queries-
 **tanpa had like** setiap pusingan dan **semua query** dijalankan, jadi ia like sebanyak mungkin
 post yang lulus AI + semakan Malaysia dalam satu pusingan. Kekalkan jeda 18–40 saat supaya kelihatan
 seperti manusia; `seen` dalam `engagement_history.json` menghalang like berulang pada post sama.
+
+**Post bertarikh hari ini:** setiap query menjalankan **dua carian** — `filter=recent` (Threads "Recent")
+dan carian lalai (Top). Daripada carian Recent, hanya post yang **tarikhnya hari ini** (waktu tempatan,
+dibaca dari `<time datetime>` pada kad post) diambil, dan post ini diletakkan **paling awal** dalam
+senarai calon supaya dilike dahulu. Post Top (contoh bertarikh Julai) tetap disertakan seperti biasa.
+Dalam log, post hari ini ditanda `[HARI INI]`; bilangan setiap query dipaparkan sebagai
+`N hasil (M hari ini), K baharu`. Tetapan: `LIKE_INCLUDE_RECENT = True` dan
+`LIKE_RECENT_PER_QUERY = 15` dalam [`config.py`](config.py).
 
 > ⚠️ **Mod lalai ialah DRY-RUN** — tiada Like ditekan. Mesti tambah `--live` untuk like sebenar.
 

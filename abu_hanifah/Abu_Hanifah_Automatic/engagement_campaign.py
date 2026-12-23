@@ -1,7 +1,8 @@
 """Threads Campaign 2.0 — Fasa 1: Auto-Like berpandukan AI (DeepSeek).
 
 Aliran setiap pusingan:
-  1. Cari beberapa query Threads (Playwright headless, profil threads_profile).
+  1. Cari beberapa query Threads (Playwright headless, profil threads_profile) —
+     carian "Recent" (post bertarikh hari ini sahaja, diutamakan) + carian Top.
   2. Kumpul post baharu (buang pendua & yang pernah dinilai).
   3. DeepSeek nilai setiap post: LIKE (cari kelas English / macam mana nak
      praktis English - individu Malaysia) atau SKIP (iklan/promosi, bukan English,
@@ -40,6 +41,7 @@ from liker import (
     check_profile_based_in,
     collect_posts,
     get_own_username,
+    is_post_today,
     open_post_and_like,
     threads_context,
 )
@@ -128,6 +130,7 @@ def run_once(
         own = get_own_username(page)
         for query in chosen:
             posts = collect_posts(page, query, limit=config.LIKE_MAX_CANDIDATES_PER_QUERY)
+            today_count = sum(1 for p in posts if is_post_today(p))
             fresh = 0
             for post in posts:
                 key = post["key"]
@@ -139,7 +142,7 @@ def run_once(
                     continue
                 candidates.append(post)
                 fresh += 1
-            print(f"    - '{query}': {len(posts)} hasil, {fresh} baharu")
+            print(f"    - '{query}': {len(posts)} hasil ({today_count} hari ini), {fresh} baharu")
         try:
             page.close()
         except Exception:
@@ -168,7 +171,8 @@ def run_once(
             c["decision"] = dec
             tag = "LIKE" if dec["like"] else "SKIP"
             src = "AI" if dec.get("source") == "ai" else "heuristik"
-            print(f"[{tag}] ({src}) @{c['username']} — {dec['intent']}")
+            today_mark = " [HARI INI]" if is_post_today(c) else ""
+            print(f"[{tag}] ({src}) @{c['username']}{today_mark} — {dec['intent']}")
             print(f"        Post : \"{_short(c['text'], 170)}\"")
             print(f"        Sebab: {_short(dec['reason'], 170)}")
             if dec["like"]:
@@ -237,6 +241,7 @@ def run_once(
                         "intent": c["decision"].get("intent"),
                         "reason": c["decision"].get("reason"),
                         "based_in": my.get("value"),
+                        "post_date": c.get("date_iso") or c.get("date_text") or "",
                     }
                 )
                 print(f"    [LIKE] @{c['username']} — {status} | {c['post_url']}")
@@ -261,6 +266,7 @@ def run_once(
             "post_url": c["post_url"],
             "text": c["text"][:300],
             "query": c.get("query", ""),
+            "post_date": c.get("date_iso") or c.get("date_text") or "",
             "decision": c.get("decision"),
             "malaysia": c.get("malaysia"),
             "action": c.get("action", ""),

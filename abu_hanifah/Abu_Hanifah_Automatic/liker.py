@@ -11,6 +11,7 @@ Menggunakan profil Chrome kekal yang SAMA dengan kempen Threads 1.0
 from __future__ import annotations
 
 from contextlib import contextmanager
+from datetime import datetime
 import re
 import subprocess
 import time
@@ -31,7 +32,10 @@ _CARD_JS = """el => {
     return t && (t.textContent === 'Like' || t.textContent === 'Unlike');
   });
   const likeTitle = likeBtn && likeBtn.querySelector('svg title') ? likeBtn.querySelector('svg title').textContent : '';
-  return {userLink, postLink, lines, likeTitle};
+  const timeEl = el.querySelector('time');
+  const dateTime = timeEl ? (timeEl.getAttribute('datetime') || '') : '';
+  const dateText = timeEl ? (timeEl.textContent || '').trim() : '';
+  return {userLink, postLink, lines, likeTitle, dateTime, dateText};
 }"""
 
 _FIRST_LIKE_STATE_JS = """() => {
@@ -149,65 +153,116 @@ def get_own_username(page) -> str:
     return (result or "").strip("/").lstrip("@")
 
 
+def post_datetime(post: dict) -> datetime | None:
+    """Pulangkan tarikh post (waktu tempatan) daripada atribut `<time datetime>`."""
+    raw = (post.get("date_iso") or "").strip()
+    if not raw:
+        return None
+    try:
+        dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if dt.tzinfo is not None:
+        dt = dt.astimezone()
+    return dt
+
+
+def is_post_today(post: dict, now: datetime | None = None) -> bool:
+    """True jika post bertarikh hari ini (waktu tempatan)."""
+    dt = post_datetime(post)
+    if dt is not None:
+        now = now or datetime.now()
+        return dt.date() == now.date()
+    text = (post.get("date_text") or "").strip().lower()
+    # Fallback jika <time> tiada datetime: masa relatif "4m"/"2h" = hari ini, "1d" = bukan.
+    return bool(re.fullmatch(r"\d+\s*[smh]", text))
+
+
+def _search_url(query: str, recent: bool = False) -> str:
+    url = f"{config.THREADS_URL}/search?q={quote_plus(query)}"
+    return f"{url}&filter=recent" if recent else url
+
+
 def collect_posts(
     page,
     query: str,
     limit: int = config.LIKE_MAX_CANDIDATES_PER_QUERY,
     scroll_rounds: int = config.LIKE_SCROLL_ROUNDS,
+    include_recent: bool | None = None,
 ) -> list[dict]:
-    """Cari Threads untuk `query` dan pulangkan senarai post (tanpa pendua)."""
-    url = f"{config.THREADS_URL}/search?q={quote_plus(query)}"
-    try:
-        page.goto(url, wait_until="domcontentloaded", timeout=config.PAGE_TIMEOUT_MS)
-    except Exception as exc:
-        print(f"[!] Gagal buka carian '{query}': {exc}")
-        return []
-    page.wait_for_timeout(4500)
+    """Cari Threads untuk `query` dan pulangkan senarai post (tanpa pendua).
+
+    Jika `include_recent` (lalai config.LIKE_INCLUDE_RECENT): jalankan juga carian
+    `filter=recent` dan ambil post yang bertarikh HARI INI sahaja (diletakkan dahulu),
+    kemudian carian lalai (Top). Post hari ini diutamakan supaya dilike lebih awal.
+    """
+    if include_recent is None:
+        include_recent = bool(getattr(config, "LIKE_INCLUDE_RECENT", True))
+    passes: list[tuple[bool, int]] = []
+    if include_recent:
+        recent_limit = int(getattr(config, "LIKE_RECENT_PER_QUERY", limit))
+        passes.append((True, recent_limit))
+    passes.append((False, limit))
 
     found: list[dict] = []
     seen_urls: set[str] = set()
-    for round_idx in range(max(0, scroll_rounds) + 1):
-        cards = page.locator('div[data-pressable-container="true"]')
+    for recent_pass, pass_limit in passes:
+        url = _search_url(query, recent=recent_pass)
         try:
-            count = cards.count()
-        except Exception:
-            count = 0
-        for idx in range(count):
-            if len(found) >= limit:
-                break
+            page.goto(url, wait_until="domcontentloaded", timeout=config.PAGE_TIMEOUT_MS)
+        except Exception as exc:
+            print(f"[!] Gagal buka carian '{query}'{' (Recent)' if recent_pass else ''}: {exc}")
+            continue
+        page.wait_for_timeout(4500)
+
+        collected = 0
+        for round_idx in range(max(0, scroll_rounds) + 1):
+            cards = page.locator('div[data-pressable-container="true"]')
             try:
-                data = cards.nth(idx).evaluate(_CARD_JS)
+                count = cards.count()
             except Exception:
-                continue
-            post_link = (data.get("postLink") or "").strip()
-            user_link = (data.get("userLink") or "").strip()
-            if not post_link or "/post/" not in post_link or not user_link:
-                continue
-            text = clean_post_text(data.get("lines") or [])
-            if not text or len(text) < 12:
-                continue
-            full_url = post_link if post_link.startswith("http") else f"{config.THREADS_URL}{post_link}"
-            key = full_url.rstrip("/")
-            if key in seen_urls:
-                continue
-            seen_urls.add(key)
-            found.append(
-                {
+                count = 0
+            for idx in range(count):
+                if collected >= pass_limit:
+                    break
+                try:
+                    data = cards.nth(idx).evaluate(_CARD_JS)
+                except Exception:
+                    continue
+                post_link = (data.get("postLink") or "").strip()
+                user_link = (data.get("userLink") or "").strip()
+                if not post_link or "/post/" not in post_link or not user_link:
+                    continue
+                text = clean_post_text(data.get("lines") or [])
+                if not text or len(text) < 12:
+                    continue
+                full_url = post_link if post_link.startswith("http") else f"{config.THREADS_URL}{post_link}"
+                key = full_url.rstrip("/")
+                if key in seen_urls:
+                    continue
+                post = {
                     "username": user_link.strip("/").lstrip("@"),
                     "post_url": full_url,
                     "key": post_link.rstrip("/"),
                     "text": text,
                     "like_state": data.get("likeTitle") or "",
                     "query": query,
+                    "date_iso": (data.get("dateTime") or "").strip(),
+                    "date_text": (data.get("dateText") or "").strip(),
+                    "source": "recent" if recent_pass else "top",
                 }
-            )
-        if len(found) >= limit or round_idx >= scroll_rounds:
-            break
-        try:
-            page.mouse.wheel(0, 1800)
-            page.wait_for_timeout(2200)
-        except Exception:
-            break
+                if recent_pass and not is_post_today(post):
+                    continue  # carian Recent: ambil post hari ini sahaja
+                seen_urls.add(key)
+                found.append(post)
+                collected += 1
+            if collected >= pass_limit or round_idx >= scroll_rounds:
+                break
+            try:
+                page.mouse.wheel(0, 1800)
+                page.wait_for_timeout(2200)
+            except Exception:
+                break
     return found
 
 

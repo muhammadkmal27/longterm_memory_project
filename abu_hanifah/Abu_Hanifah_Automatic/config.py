@@ -52,4 +52,6 @@ LIKE_MAX_CANDIDATES_PER_QUERY = 15
 LIKE_DELAY_MIN_SECONDS = 18       # jeda antara like (manusia sebenar)
 LIKE_DELAY_MAX_SECONDS = 40
 LIKE_SCROLL_ROUNDS = 2            # berapa kali scroll senarai carian
+LIKE_INCLUDE_RECENT = True        # tambah carian "Recent" (post bertarikh harini sahaja)
+LIKE_RECENT_PER_QUERY = 15        # had post hari ini setiap query (carian Recent)
 

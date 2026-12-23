@@ -1,6 +1,7 @@
 """Unit tests for Threads Campaign 2.0 — auto-like AI filter & runner."""
 
 from contextlib import contextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -11,7 +12,13 @@ import unittest
 import config
 from engagement_campaign import load_history, pick_queries, run_once
 import engagement_filter as ef
-from liker import clean_post_text, parse_based_in
+from liker import (
+    _search_url,
+    clean_post_text,
+    collect_posts,
+    is_post_today,
+    parse_based_in,
+)
 
 
 class TestEngagementHelpers(unittest.TestCase):
@@ -54,6 +61,72 @@ class TestEngagementHelpers(unittest.TestCase):
             self.assertTrue(_is_blank_based_in(blank), blank)
         for real in ("Malaysia", "Indonesia", "Georgia", "Singapore"):
             self.assertFalse(_is_blank_based_in(real), real)
+
+    def test_post_today_helpers(self) -> None:
+        def iso_local(year: int, month: int, day: int, hour: int = 12) -> str:
+            local = datetime(year, month, day, hour, 0).astimezone()
+            return local.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+
+        now = datetime(2026, 12, 23, 18, 0)
+        self.assertTrue(is_post_today({"date_iso": iso_local(2026, 12, 23)}, now=now))
+        self.assertFalse(is_post_today({"date_iso": iso_local(2026, 12, 22)}, now=now))
+        # fallback masa relatif bila <time> tiada datetime
+        self.assertTrue(is_post_today({"date_text": "4m"}, now=now))
+        self.assertTrue(is_post_today({"date_text": "3h"}, now=now))
+        self.assertFalse(is_post_today({"date_text": "1d"}, now=now))
+        self.assertFalse(is_post_today({}, now=now))
+        # URL Recent mesti guna filter=recent
+        self.assertIn("filter=recent", _search_url("kelas english", recent=True))
+        self.assertNotIn("filter=recent", _search_url("kelas english"))
+
+    def test_collect_posts_includes_today_posts_from_recent_search(self) -> None:
+        """Carian Recent: hanya post hari ini diambil; carian Top kekal seperti biasa."""
+        today_iso = datetime.now().astimezone().astimezone(timezone.utc).strftime(
+            "%Y-%m-%dT%H:%M:%S.000Z"
+        )
+        old_iso = "2026-07-13T04:16:21.000Z"
+
+        def card(user: str, post_id: str, date_iso: str) -> dict:
+            return {
+                "userLink": f"/@{user}",
+                "postLink": f"/@{user}/post/{post_id}",
+                "lines": [user, "4m", f"nak cari kelas english {post_id}"],
+                "likeTitle": "Like",
+                "dateTime": date_iso,
+                "dateText": "4m",
+            }
+
+        recent_cards = [card("today_user", "TODAY", today_iso), card("yesterday_user", "OLD", old_iso)]
+        top_cards = [card("top_user", "TOP", old_iso)]
+
+        class FakeCard:
+            def __init__(self, data): self.data = data
+            def evaluate(self, _js): return self.data
+
+        class FakeCards:
+            def __init__(self, datas): self.datas = datas
+            def count(self): return len(self.datas)
+            def nth(self, i): return FakeCard(self.datas[i])
+
+        class FakePage:
+            def __init__(self):
+                self.urls: list[str] = []
+                self.mouse = SimpleNamespace(wheel=MagicMock())
+            def goto(self, url, **_kw):
+                self.urls.append(url)
+            def wait_for_timeout(self, _ms): pass
+            def locator(self, _sel):
+                recent = "filter=recent" in (self.urls[-1] if self.urls else "")
+                return FakeCards(recent_cards if recent else top_cards)
+
+        page = FakePage()
+        posts = collect_posts(page, "kelas english", limit=10, scroll_rounds=0)
+        self.assertTrue(any("filter=recent" in u for u in page.urls))
+        self.assertTrue(any("filter=recent" not in u for u in page.urls))
+        ids = [p["key"] for p in posts]
+        self.assertEqual(ids, ["/@today_user/post/TODAY", "/@top_user/post/TOP"])
+        self.assertEqual(posts[0]["source"], "recent")
+        self.assertEqual(posts[0]["date_iso"], today_iso)
 
     def test_parent_question_about_teaching_child_english(self) -> None:
         self.assertTrue(
