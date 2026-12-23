@@ -1,0 +1,186 @@
+"""Unit tests for Threads Campaign 2.0 — Stage 2: auto-comment runner."""
+
+from contextlib import contextmanager
+import json
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
+import tempfile
+import unittest
+
+import config
+from engagement_comment import (
+    comments_today,
+    load_comment_history,
+    pending_likes,
+    run_once,
+)
+
+
+def _like(user: str, post_id: str) -> dict:
+    return {
+        "username": user,
+        "post_url": f"https://www.threads.com/@{user}/post/{post_id}",
+        "text": f"nak cari kelas english {post_id}",
+        "intent": "looking_for_class",
+    }
+
+
+@contextmanager
+def _fake_context(headless=True, wait_seconds=0):
+    yield SimpleNamespace(close=MagicMock())
+
+
+class TestEngagementCommentRunner(unittest.TestCase):
+    def _write_json(self, path: Path, data: dict) -> None:
+        path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+    def _run(self, tmp: Path, likes: list, comments: list | None = None, **kwargs):
+        likes_file = tmp / "engagement_history.json"
+        comment_file = tmp / "comment_history.json"
+        self._write_json(likes_file, {"likes": likes})
+        self._write_json(comment_file, {"comments": comments or [], "attempts": {}})
+
+        comment_mock = MagicMock(return_value=(True, "komen berjaya"))
+        with (
+            patch.object(config, "ENGAGEMENT_FILE", likes_file),
+            patch.object(config, "COMMENT_HISTORY_FILE", comment_file),
+            patch("engagement_comment.logger") as logger_mock,
+            patch("engagement_comment.threads_context", _fake_context),
+            patch("engagement_comment.open_post_and_comment", comment_mock),
+            patch("engagement_comment.time.sleep") as sleep_mock,
+            patch("builtins.print"),
+        ):
+            ok = run_once(dry_run=kwargs.pop("dry_run", False), **kwargs)
+            history = load_comment_history()
+        return ok, comment_mock, sleep_mock, logger_mock, history
+
+    def test_pending_likes_excludes_commented_and_exhausted(self) -> None:
+        likes = [_like("a", "A"), _like("b", "B"), _like("c", "C")]
+        comments = [{"post_url": "https://www.threads.com/@a/post/A", "status": "komen berjaya"}]
+        attempts = {"https://www.threads.com/@b/post/B": {"count": config.COMMENT_MAX_ATTEMPTS}}
+        pending = pending_likes({"likes": likes}, {"comments": comments, "attempts": attempts})
+        self.assertEqual([p["username"] for p in pending], ["c"])
+
+    def test_comments_today_counts_only_done_status_today(self) -> None:
+        from datetime import datetime
+
+        now = datetime(2026, 12, 23, 15, 0)
+        data = {
+            "comments": [
+                {"timestamp": "2026-12-23 10:00:00", "status": "komen berjaya"},
+                {"timestamp": "2026-12-23 11:00:00", "status": "sudah dikomen"},
+                {"timestamp": "2026-12-23 12:00:00", "status": "ralat: x"},
+                {"timestamp": "2026-12-22 23:59:00", "status": "komen berjaya"},
+            ]
+        }
+        self.assertEqual(comments_today(data, now), 2)
+
+    def test_dry_run_checks_but_never_posts_or_records(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            ok, comment_mock, sleep_mock, _logger, history = self._run(
+                Path(td), [_like("a", "A"), _like("b", "B")],
+                dry_run=True, max_comments=5, respect_hours=False,
+            )
+        self.assertTrue(ok)
+        self.assertEqual(comment_mock.call_count, 2)
+        # open_post_and_comment dipanggil dengan dry_run=True
+        self.assertTrue(all(call.kwargs.get("dry_run") is True for call in comment_mock.call_args_list))
+        sleep_mock.assert_not_called()
+        self.assertEqual(history["comments"], [])
+
+    def test_live_comments_likes_with_random_delay_and_records(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            ok, comment_mock, sleep_mock, logger_mock, history = self._run(
+                Path(td), [_like("a", "A"), _like("b", "B")],
+                dry_run=False, max_comments=5, respect_hours=False,
+                delay_min=1, delay_max=2,
+            )
+        self.assertTrue(ok)
+        self.assertEqual(comment_mock.call_count, 2)
+        self.assertTrue(all(call.kwargs.get("dry_run") is False for call in comment_mock.call_args_list))
+        self.assertEqual(sleep_mock.call_count, 1)  # jeda hanya antara komen
+        self.assertEqual([c["status"] for c in history["comments"]], ["komen berjaya", "komen berjaya"])
+        self.assertEqual(logger_mock.info.call_count, 2)
+
+    def test_live_marks_already_commented_as_done(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            comment_mock = MagicMock(return_value=(True, "sudah dikomen"))
+            likes_file = Path(td) / "engagement_history.json"
+            comment_file = Path(td) / "comment_history.json"
+            self._write_json(likes_file, {"likes": [_like("a", "A")]})
+            self._write_json(comment_file, {"comments": [], "attempts": {}})
+            with (
+                patch.object(config, "ENGAGEMENT_FILE", likes_file),
+                patch.object(config, "COMMENT_HISTORY_FILE", comment_file),
+                patch("engagement_comment.logger"),
+                patch("engagement_comment.threads_context", _fake_context),
+                patch("engagement_comment.open_post_and_comment", comment_mock),
+                patch("builtins.print"),
+            ):
+                ok = run_once(dry_run=False, max_comments=5, respect_hours=False)
+                history = load_comment_history()
+        self.assertTrue(ok)
+        self.assertEqual(history["comments"][0]["status"], "sudah dikomen")
+        self.assertEqual(pending_likes({"likes": [_like("a", "A")]}, history), [])
+
+    def test_failed_comment_records_attempt_and_caps_retries(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            comment_mock = MagicMock(return_value=(False, "ralat: timeout"))
+            likes_file = Path(td) / "engagement_history.json"
+            comment_file = Path(td) / "comment_history.json"
+            self._write_json(likes_file, {"likes": [_like("a", "A")]})
+            self._write_json(comment_file, {"comments": [], "attempts": {}})
+            with (
+                patch.object(config, "ENGAGEMENT_FILE", likes_file),
+                patch.object(config, "COMMENT_HISTORY_FILE", comment_file),
+                patch("engagement_comment.logger"),
+                patch("engagement_comment.threads_context", _fake_context),
+                patch("engagement_comment.open_post_and_comment", comment_mock),
+                patch("builtins.print"),
+            ):
+                run_once(dry_run=False, max_comments=5, respect_hours=False)
+                history = load_comment_history()
+                # Cuba kali kedua (attempts=1 < max) masih dibenarkan
+                self.assertEqual(len(pending_likes({"likes": [_like("a", "A")]}, history)), 1)
+                run_once(dry_run=False, max_comments=5, respect_hours=False)
+                history = load_comment_history()
+                # Selepas 2 cubaan gagal -> tidak dicuba lagi
+                self.assertEqual(len(pending_likes({"likes": [_like("a", "A")]}, history)), 0)
+
+    def test_outside_active_hours_skips_all(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            with patch.object(config, "COMMENT_ACTIVE_HOURS", (0, 0)):
+                ok, comment_mock, _sleep, _logger, history = self._run(
+                    Path(td), [_like("a", "A")], dry_run=False, max_comments=5,
+                    respect_hours=True,
+                )
+        self.assertTrue(ok)
+        comment_mock.assert_not_called()
+        self.assertEqual(history["comments"], [])
+
+    def test_daily_cap_skips_when_reached(self) -> None:
+        from datetime import datetime
+
+        stamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        existing = [{"timestamp": stamp, "status": "komen berjaya", "post_url": "x"}]
+        with tempfile.TemporaryDirectory() as td:
+            with patch.object(config, "COMMENT_DAILY_MAX", 1):
+                ok, comment_mock, _sleep, _logger, history = self._run(
+                    Path(td), [_like("a", "A")], comments=existing,
+                    dry_run=False, max_comments=5, respect_hours=False,
+                )
+        self.assertTrue(ok)
+        comment_mock.assert_not_called()
+        self.assertEqual(len(history["comments"]), 1)
+
+    def test_comment_logger_is_separate_from_posting_log(self) -> None:
+        import engagement_comment as ec
+
+        self.assertFalse(ec.logger.propagate)
+        self.assertNotEqual(ec.logger.name, "root")
+        self.assertTrue(str(ec.config.COMMENT_LOG_FILE).endswith("comment_activity.log"))
+
+
+if __name__ == "__main__":
+    unittest.main()

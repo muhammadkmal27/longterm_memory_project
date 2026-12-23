@@ -259,7 +259,7 @@ Bila tiba waktu malam atau ingin berehat:
 
 Fasa 1 (dah siap): **cari post Threads, nilai dengan AI, dan like post yang betul sahaja** —
 individu Malaysia yang bertanya tentang kelas English / cara praktis English.
-Fasa 2 (belum dibuat): komen automatik dengan ayat copywriting kita, hanya selepas Fasa 1 disahkan tepat.
+Fasa 2 (dah siap — lihat bahagian seterusnya): **auto-komen copywriting tetap pada setiap post yang telah di-like**.
 
 ### Idea & aliran
 
@@ -376,16 +376,118 @@ Data runtime (`engagement_history.json`, `engagement_activity.log`, `logs/`) di-
 | :--- | :--- | :--- |
 | `AbuHanifahThreadsAI` | Setiap 1 jam pada :20 | Posting iklan 1.0 (`MULA_KEMPEN_AI.bat`) |
 | `AbuHanifahThreadsLike` | **Setiap 2 jam pada :50** + `StartWhenAvailable` | Auto-Like 2.0 (`wscript.exe run_hidden.vbs MULA_LIKE_AI.bat` → `--live --max-likes 0 --queries-per-run 999`) |
+| `AbuHanifahThreadsComment` | **Setiap 1 jam pada :25** + `StartWhenAvailable` | Auto-Komen 2.0 (`wscript.exe run_hidden.vbs MULA_KOMEN_AI.bat` → `--live --max-comments 3`) |
 
-- Didaftarkan pada 22 Dis 2026; `run_hidden.vbs` menerima argumen nama `.bat` (`run_hidden.vbs MULA_LIKE_AI.bat`).
-- Ofset :50 dipilih supaya tidak bertembung dengan posting 1.0 pada :20.
+- Didaftarkan pada 22–23 Dis 2026; `run_hidden.vbs` menerima argumen nama `.bat` (`run_hidden.vbs MULA_KOMEN_AI.bat`).
+- Ofset :50 (like) dan :25 (komen) dipilih supaya tidak bertembung dengan posting 1.0 pada :20.
+  Auto-komen biasanya siap dalam ~20 minit (3 komen + jeda rawak 4–10 minit), jadi selesai sebelum like pada :50.
 - Semak / kawal:
 
 ```powershell
 Get-ScheduledTaskInfo -TaskName "AbuHanifahThreadsLike"
 Start-ScheduledTask -TaskName "AbuHanifahThreadsLike"      # jalankan sekarang
 Disable-ScheduledTask -TaskName "AbuHanifahThreadsLike"    # hentikan sementara
+
+Get-ScheduledTaskInfo -TaskName "AbuHanifahThreadsComment"
+Start-ScheduledTask -TaskName "AbuHanifahThreadsComment"   # jalankan sekarang
+Disable-ScheduledTask -TaskName "AbuHanifahThreadsComment" # hentikan sementara
 ```
 
-Log: `logs\engagement_run.log`; ringkasan: `python engagement_campaign.py --history`.
+Log: `logs\engagement_run.log` (like), `logs\comment_run.log` (komen); ringkasan:
+`python engagement_campaign.py --history` dan `python engagement_comment.py --history`.
+
+---
+
+## 🆕 Kempen Threads 2.0 — Fasa 2: Auto-Komen (Copywriting Tetap)
+
+Fasa 2: **komen copywriting promosi pada setiap post yang telah di-like oleh Fasa 1** — TIADA AI
+digunakan untuk komen (teks tetap sama untuk semua post). AI hanya digunakan di Fasa 1 sebagai
+penapis (memilih post yang relevan).
+
+### Aliran & anti-spam
+
+Setiap pusingan (`engagement_comment.py`, berjadual setiap 1 jam pada :25):
+
+```
+Baca senarai post yang telah di-LIKE (engagement_history.json)
+  → tapis yang belum dikomen (comment_history.json) + belum had cubaan (maks 2)
+  → semak waktu aktif (9:00 pagi – 11:00 malam) + had harian (12 komen)
+  → had 3 komen setiap pusingan, jeda RAWAK 4–10 minit antara komen
+  → buka permalink post → klik Reply → taip copywriting (perlahan 25ms/aksara) → tekan Post
+  → semak jika akaun sendiri sudah komen (elak komen berganda)
+  → rekod ke comment_history.json; log ke comment_activity.log
+```
+
+**Kenapa ia tidak dianggap spam:**
+- Hanya komen pada post yang **sudah lulus penapis AI + semakan Malaysia + di-like** (sangat relevan).
+- **Jeda rawak 4–10 minit** antara komen (bukan selang tetap seperti bot).
+- **Had 3 komen setiap pusingan** dan **12 komen sehari**; hanya **9 pagi–11 malam**.
+- Taip perlahan seperti manusia, dan komen berlaku **lewat** (pusingan berjadual berasingan),
+  bukan serta-merta selepas like.
+- **Elak komen berganda**: `comment_history.json` + semakan kad komen di halaman post.
+- ⚠️ **Nasihat:** teks sama + pautan sama berulang kali adalah isyarat spam paling kuat di Threads.
+  Jika komen mula disembunyikan/dihadkan, cadangan: tambah 2–3 variasi kecil copywriting (ayat
+  pembuka berbeza) atau kurangkan `COMMENT_DAILY_MAX`. (Buat masa ini satu copywriting seperti diminta.)
+
+### Copywriting komen (dalam `config.COMMENT_TEXT`)
+
+```
+Try belajar pakai website saya... konsep saya buat adalah kena hafal ayat demi ayat... Mmg teori hafal ayat demi ayat ni lebih berkesan berbanding kita hafal word by word..... Ada juga seksyen video dan special 2 subtitle melayu dan english khas utk tambah vocarbulary... Harga murah2 jer RM50 setahun...
+
+Jemput singgah website:
+
+bijakenglish.imat.my
+```
+
+### Cara guna
+
+```powershell
+cd "C:\Users\mypc\Desktop\Longterm Memory Project\abu_hanifah\Abu_Hanifah_Automatic"
+
+# 1) Ujian (tiada komen dihantar — hanya semak post & butang Reply)
+python engagement_comment.py --dry-run
+
+# 2) Komen sebenar (maks 3 post setiap pusingan, jeda rawak 4-10 minit)
+python engagement_comment.py --live --max-comments 3
+
+# 3) Komen satu post sahaja (untuk ujian pantas)
+python engagement_comment.py --live --max-comments 1
+
+# 4) Komen semua post yang belum dikomen dalam satu larian (had harian tetap dikenakan)
+python engagement_comment.py --live --max-comments 0
+
+# 5) Status ringkas / sejarah like → komen
+python engagement_comment.py --status
+python engagement_comment.py --history
+
+# Atau klik dua kali: MULA_KOMEN_AI.bat (--live --max-comments 3, log ke logs\comment_run.log)
+```
+
+| Flag | Fungsi |
+| :--- | :--- |
+| `--dry-run` | Semak sahaja (lalai) — tiada komen dihantar |
+| `--live` | Hantar komen sebenar |
+| `--max-comments N` | Had komen setiap pusingan (lalai 3; **0 = tanpa had**) |
+| `--delay-min S` / `--delay-max S` | Jeda rawak (saat) antara komen (lalai 240–600s = 4–10 minit) |
+| `--no-hours-check` | Abaikan waktu aktif 9 pagi–11 malam |
+| `--ignore-daily-cap` | Abaikan had harian 12 komen (tidak disyorkan) |
+| `--text "..."` | Ganti copywriting untuk larian ini sahaja |
+| `--show-browser` | Papar Chrome untuk debugging |
+| `--status` | Ringkasan pendek: post di-like, sudah/belum dikomen, komen hari ini, jadual |
+| `--history` | Senarai setiap post di-like bersama status komen |
+
+**Tetapan dalam [`config.py`](config.py):** `COMMENT_TEXT`, `COMMENT_MAX_PER_RUN = 3`,
+`COMMENT_DAILY_MAX = 12`, `COMMENT_DELAY_MIN_SECONDS = 240`, `COMMENT_DELAY_MAX_SECONDS = 600`,
+`COMMENT_ACTIVE_HOURS = (9, 23)`, `COMMENT_MAX_ATTEMPTS = 2`.
+
+### Modul Fasa 2
+
+| Fail | Fungsi |
+| :--- | :--- |
+| [`commenter.py`](commenter.py) | Playwright: semak komen sedia ada, klik Reply, taip copywriting, tekan Post |
+| [`engagement_comment.py`](engagement_comment.py) | Runner: baca post di-like, had kadar, jeda rawak, rekod sejarah, `--status` |
+| [`test_engagement_comment.py`](test_engagement_comment.py) | Ujian unit (pending, had harian, waktu aktif, dry-run/live, cubaan semula, logger berasingan) |
+| `MULA_KOMEN_AI.bat` | Pelancar satu klik (`--live --max-comments 3`) |
+
+Data runtime (`comment_history.json`, `comment_activity.log`, `logs\comment_run.log`) di-`.gitignore`.
 

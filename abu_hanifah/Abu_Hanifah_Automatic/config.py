@@ -55,3 +55,26 @@ LIKE_SCROLL_ROUNDS = 2            # berapa kali scroll senarai carian
 LIKE_INCLUDE_RECENT = True        # tambah carian "Recent" (post bertarikh harini sahaja)
 LIKE_RECENT_PER_QUERY = 15        # had post hari ini setiap query (carian Recent)
 
+# ============================================================
+# Kempen Threads 2.0 — Fasa 2: Auto-Komen (selepas like)
+# ============================================================
+COMMENT_HISTORY_FILE = BASE_DIR / "comment_history.json"
+COMMENT_LOG_FILE = BASE_DIR / "comment_activity.log"
+
+# Copywriting tetap untuk semua komen (tiada AI — teks sama untuk setiap post)
+COMMENT_TEXT = (
+    "Try belajar pakai website saya... konsep saya buat adalah kena hafal ayat demi ayat... "
+    "Mmg teori hafal ayat demi ayat ni lebih berkesan berbanding kita hafal word by word..... "
+    "Ada juga seksyen video dan special 2 subtitle melayu dan english khas utk tambah vocarbulary... "
+    "Harga murah2 jer RM50 setahun...\n\n"
+    "Jemput singgah website:\n\n"
+    "bijakenglish.imat.my"
+)
+
+COMMENT_MAX_PER_RUN = 3           # had komen setiap pusingan (0 = tanpa had)
+COMMENT_DAILY_MAX = 12            # had komen setiap hari (elak spam)
+COMMENT_DELAY_MIN_SECONDS = 240   # jeda rawak minimum antara komen (4 minit)
+COMMENT_DELAY_MAX_SECONDS = 600   # jeda rawak maksimum antara komen (10 minit)
+COMMENT_ACTIVE_HOURS = (9, 23)    # komen hanya antara 9:00 pagi hingga 11:00 malam
+COMMENT_MAX_ATTEMPTS = 2          # cuba semula post gagal sehingga N kali sahaja
+

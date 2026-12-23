@@ -10,3 +10,6 @@ engagement_history.json
 engagement_activity.log
 logs/
 
+# Kempen Threads 2.0 (auto-comment) - data runtime
+comment_history.json
+comment_activity.log

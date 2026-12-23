@@ -27,16 +27,23 @@ Get-ScheduledTask -TaskName "AbuHanifahThreadsAI" -ErrorAction SilentlyContinue
 | :--- | :--- | :--- |
 | Windows Task **`AbuHanifahThreadsAI`** | **Copilot / DeepSeek** | Antigravity |
 | Windows Task **`AbuHanifahThreadsLike`** (Kempen 2.0 Auto-Like, setiap 2 jam pada :50) | **Copilot / DeepSeek** | Antigravity |
+| Windows Task **`AbuHanifahThreadsComment`** (Kempen 2.0 Auto-Komen, setiap 1 jam pada :25) | **Copilot / DeepSeek** | Antigravity |
 | [`ai_copywriter.py`](ai_copywriter.py) | **Copilot / DeepSeek** | Antigravity |
 | [`ai_campaign.py`](ai_campaign.py) | **Copilot / DeepSeek** | Antigravity |
 | [`engagement_campaign.py`](engagement_campaign.py), [`engagement_filter.py`](engagement_filter.py), [`liker.py`](liker.py) | **Copilot / DeepSeek** | Antigravity |
-| [`MULA_KEMPEN_AI.bat`](MULA_KEMPEN_AI.bat), [`MULA_LIKE_AI.bat`](MULA_LIKE_AI.bat) | **Copilot / DeepSeek** | Antigravity |
+| [`engagement_comment.py`](engagement_comment.py), [`commenter.py`](commenter.py) | **Copilot / DeepSeek** | Antigravity |
+| [`MULA_KEMPEN_AI.bat`](MULA_KEMPEN_AI.bat), [`MULA_LIKE_AI.bat`](MULA_LIKE_AI.bat), [`MULA_KOMEN_AI.bat`](MULA_KOMEN_AI.bat) | **Copilot / DeepSeek** | Antigravity |
 | [`main.py`](main.py), [`scheduler.py`](scheduler.py), [`poster.py`](poster.py) | Dikongsi | Kedua-dua |
 | [`variasi_iklan.md`](variasi_iklan.md) | Dikongsi (pengguna) | — |
 
 > **Nota Kempen 2.0 (Auto-Like):** task `AbuHanifahThreadsLike` berjalan setiap 2 jam pada minit :50
 > (posting 1.0 pada :20) — ia **hanya Like**, tiada post/komen, dan menunggu `threads_profile` bebas
 > jika posting sedang berjalan. Untuk semak: `Get-ScheduledTaskInfo -TaskName "AbuHanifahThreadsLike"`.
+
+> **Nota Kempen 2.0 (Auto-Komen):** task `AbuHanifahThreadsComment` berjalan setiap 1 jam pada minit :25.
+> Ia mengomen copywriting tetap pada post yang telah di-like sahaja (maks 3 komen/pusingan, 12/hari,
+> jeda rawak 4-10 minit, waktu aktif 9 pagi-11 malam). Jangan jalankan `engagement_comment.py --live`
+> serentak secara manual kerana task ini sudah aktif. Untuk semak: `python engagement_comment.py --status`.
 
 > **Maksudnya:** task Windows + `ai_*` ialah kempen **AI jana ayat segar setiap jam** yang dipasang oleh Copilot DeepSeek. Antigravity tidak perlu dan tidak patut memasang versi kedua.
 
@@ -71,6 +78,7 @@ Get-ScheduledTask -TaskName "AbuHanifahThreadsAI" -ErrorAction SilentlyContinue
 - ❌ Jalankan `python main.py --start` semasa task `AbuHanifahThreadsAI` aktif → **2 post setiap jam** → risiko akaun Threads disekat sebagai spam.
 - ❌ Jalankan `python ai_campaign.py --loop` semasa task aktif → sama, post berganda.
 - ❌ Jalankan `python engagement_campaign.py --live --loop` semasa task `AbuHanifahThreadsLike` aktif → like berganda.
+- ❌ Jalankan `python engagement_comment.py --live` secara manual berulang kali semasa task `AbuHanifahThreadsComment` aktif → komen berganda / risiko spam.
 - ❌ Ubah suai / padam `ai_copywriter.py` atau `ai_campaign.py` tanpa kebenaran pengguna.
 - ❌ Daftarkan task Windows baharu bernama serupa.
 - ❌ Menukar `POST_INTERVAL_MINUTES` dalam [`config.py`](config.py) tanpa kebenaran.

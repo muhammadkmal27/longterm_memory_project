@@ -1,0 +1,24 @@
+# Skill Dipelajari: Semak Status Kempen Threads 2.0 (Auto-Komen)
+
+- **Tarikh Direkod**: `2026-12-23T13:15:00+08:00`
+- **Status**: DISAHKAN AKTIF
+- **Pemicu**: "status auto komen", "status komen threads", "semak auto komen", "status kempen threads 2.0 komen"
+
+## Tujuan
+Memberi status ringkas Kempen Threads 2.0 Fasa 2 (auto-komen) — berapa post di-like yang sudah/belum dikomen.
+
+## Langkah
+1. Jalankan arahan ini:
+   ```powershell
+   cd "C:\Users\mypc\Desktop\Longterm Memory Project\abu_hanifah\Abu_Hanifah_Automatic"
+   python engagement_comment.py --status
+   ```
+2. Bacakan hasilnya kepada Tuan: post di-like, sudah dikomen, belum dikomen, komen hari ini, komen terakhir, larian terakhir dan jadual seterusnya.
+3. Untuk senarai penuh setiap post (status KOMEN/BELUM): `python engagement_comment.py --history` (bukan baca fail log panjang).
+
+## Nota Penting
+- Auto-komen hanya berjalan pada post yang **telah di-like** oleh Fasa 1 (AI filter + Malaysia).
+- Kadar: maks 3 komen/pusingan, 12 komen/hari, jeda rawak 4–10 minit, waktu aktif 9 pagi–11 malam.
+- Jika status kata "Belum dikomen" tinggi, ia akan diproses pada pusingan seterusnya (setiap 1 jam pada :25).
+- Log ringkasan larian: `logs\comment_run.log`. Log komen: `comment_activity.log`. Sejarah: `comment_history.json`.
+- Untuk status auto-like (Fasa 1): `python engagement_campaign.py --status`.
