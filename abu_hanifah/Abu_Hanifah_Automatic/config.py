@@ -43,6 +43,8 @@ LIKE_QUERIES = [
     "praktis speaking english",
     "nak belajar english",
     "kelas english online",
+    "cara ajar anak english",
+    "anak belajar english",
 ]
 LIKE_QUERIES_PER_RUN = 2          # bilangan carian setiap pusingan
 LIKE_MAX_PER_RUN = 3              # had like setiap pusingan (elak spam)
