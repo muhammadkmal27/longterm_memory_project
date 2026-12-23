@@ -316,6 +316,9 @@ python engagement_campaign.py --live --max-likes 2
 # 4) Lihat sejarah like & keputusan
 python engagement_campaign.py --history
 
+# 4b) Status ringkas (untuk bot suara / semakan pantas)
+python engagement_campaign.py --status
+
 # 5) Berjalan berterusan setiap 90 minit (tutup terminal untuk berhenti)
 python engagement_campaign.py --live --loop --interval-minutes 90
 
@@ -333,6 +336,7 @@ python engagement_campaign.py --live --loop --interval-minutes 90
 | `--no-malaysia-check` | Matikan semakan Based in (tidak disyorkan) |
 | `--loop --interval-minutes N` | Berjalan berulang setiap N minit |
 | `--history` | Ringkasan sejarah like & keputusan |
+| `--status` | Ringkasan pendek: jumlah like, larian terakhir, jadual seterusnya (guna ini untuk bot suara) |
 
 ### Modul
 

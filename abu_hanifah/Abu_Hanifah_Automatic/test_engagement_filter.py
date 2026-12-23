@@ -195,6 +195,7 @@ class TestCampaignRunner(unittest.TestCase):
         like_mock = MagicMock(return_value=(True, "like berjaya"))
         with (
             patch.object(config, "ENGAGEMENT_FILE", tmp / "history.json"),
+            patch("engagement_campaign.logger") as logger_mock,
             patch("engagement_campaign.threads_context", fake_context),
             patch("engagement_campaign.collect_posts", return_value=posts),
             patch("engagement_campaign.get_own_username", return_value="saas_house_"),
@@ -209,7 +210,7 @@ class TestCampaignRunner(unittest.TestCase):
                 custom_queries=["nak cari kelas english"], headless=True,
             )
             history = load_history()
-        return ok, like_mock, history
+        return ok, like_mock, history, logger_mock
 
     def test_dry_run_never_likes_and_records_history(self) -> None:
         decisions = {
@@ -217,7 +218,7 @@ class TestCampaignRunner(unittest.TestCase):
             2: {"like": False, "intent": "advertisement", "reason": "Iklan", "source": "ai"},
         }
         with tempfile.TemporaryDirectory() as td:
-            ok, like_mock, history = self._run_with_mocks(
+            ok, like_mock, history, _logger = self._run_with_mocks(
                 Path(td), dry_run=True, decisions=decisions, malaysia=("malaysia", "Malaysia")
             )
         self.assertTrue(ok)
@@ -232,7 +233,7 @@ class TestCampaignRunner(unittest.TestCase):
             2: {"like": False, "intent": "advertisement", "reason": "Iklan", "source": "ai"},
         }
         with tempfile.TemporaryDirectory() as td:
-            ok, like_mock, history = self._run_with_mocks(
+            ok, like_mock, history, logger_mock = self._run_with_mocks(
                 Path(td), dry_run=False, decisions=decisions, malaysia=("malaysia", "Malaysia")
             )
         self.assertTrue(ok)
@@ -240,6 +241,8 @@ class TestCampaignRunner(unittest.TestCase):
         self.assertEqual(like_mock.call_args.args[1], "https://www.threads.com/@candidate_ok/post/OK")
         self.assertEqual(len(history["likes"]), 1)
         self.assertEqual(history["likes"][0]["username"], "candidate_ok")
+        # Log kempen 2.0 mesti melalui logger khas (bukan logging root -> bot_activity.log)
+        logger_mock.info.assert_called_once()
 
     def test_live_skips_when_based_in_not_malaysia(self) -> None:
         decisions = {
@@ -247,13 +250,21 @@ class TestCampaignRunner(unittest.TestCase):
             2: {"like": False, "intent": "advertisement", "reason": "Iklan", "source": "ai"},
         }
         with tempfile.TemporaryDirectory() as td:
-            ok, like_mock, history = self._run_with_mocks(
+            ok, like_mock, history, _logger = self._run_with_mocks(
                 Path(td), dry_run=False, decisions=decisions, malaysia=("other", "Indonesia")
             )
         self.assertTrue(ok)
         like_mock.assert_not_called()
         self.assertEqual(history["likes"], [])
         self.assertIn("bukan Malaysia", history["seen"]["/@candidate_ok/post/OK"]["action"])
+
+    def test_engagement_logger_is_separate_from_posting_log(self) -> None:
+        """Logger auto-like tidak boleh propagate ke root (bot_activity.log)."""
+        import engagement_campaign as ec
+
+        self.assertFalse(ec.logger.propagate)
+        self.assertNotEqual(ec.logger.name, "root")
+        self.assertTrue(str(ec.config.ENGAGEMENT_LOG_FILE).endswith("engagement_activity.log"))
 
 
 if __name__ == "__main__":
