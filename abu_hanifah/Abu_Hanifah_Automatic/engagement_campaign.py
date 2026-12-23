@@ -7,12 +7,13 @@ Aliran setiap pusingan:
      praktis English - individu Malaysia) atau SKIP (iklan/promosi, bukan English,
      bukan Malaysia).
   4. Semak "Based in: Malaysia" melalui menu More -> About this profile.
-  5. Dalam mod --live: tekan Like pada post lulus (had --max-likes), dengan jeda
-     manusia sebenar. Tanpa --live: hanya lapor cadangan (dry-run) — tiada like.
+  5. Dalam mod --live: tekan Like pada post lulus (had --max-likes; 0 = tanpa had),
+     dengan jeda manusia sebenar. Tanpa --live: hanya lapor cadangan (dry-run) — tiada like.
 
 Contoh:
   python engagement_campaign.py --dry-run --query "nak cari kelas english"
   python engagement_campaign.py --live --max-likes 2
+  python engagement_campaign.py --live --max-likes 0 --queries-per-run 999   # sebanyak mungkin
   python engagement_campaign.py --loop --interval-minutes 90
   python engagement_campaign.py --history
   python engagement_campaign.py --status
@@ -188,7 +189,7 @@ def run_once(
                     c["action"] = "tidak disemak (had dry-run)"
                     print(f"    [SKIP] @{c['username']} — tidak disemak (had dry-run)")
                     continue
-                if not dry_run and liked_now >= max_likes:
+                if not dry_run and max_likes > 0 and liked_now >= max_likes:
                     c["malaysia"] = {"status": "unknown", "value": "tidak disemak (had)", "pass": False}
                     c["action"] = "skip (had like dicapai)"
                     print(f"    [SKIP] @{c['username']} — had like dicapai")
@@ -240,7 +241,9 @@ def run_once(
                 )
                 print(f"    [LIKE] @{c['username']} — {status} | {c['post_url']}")
                 logger.info("Liked %s (%s)", c["post_url"], c["username"])
-                if liked_now < max_likes:
+                # Simpan serta-merta supaya like tidak hilang jika proses terhenti di tengah jalan
+                save_history(data)
+                if max_likes <= 0 or liked_now < max_likes:
                     delay = random.uniform(config.LIKE_DELAY_MIN_SECONDS, config.LIKE_DELAY_MAX_SECONDS)
                     print(f"           menunggu {delay:.0f}s sebelum tindakan seterusnya...")
                     time.sleep(delay)
@@ -354,7 +357,7 @@ def main() -> int:
     parser.add_argument("--live", action="store_true", help="Tekan Like sebenar pada post lulus.")
     parser.add_argument("--dry-run", action="store_true", help="Hanya nilai & lapor (lalai jika --live tiada).")
     parser.add_argument("--max-likes", type=int, default=config.LIKE_MAX_PER_RUN,
-                        help=f"Maksimum like setiap pusingan (lalai {config.LIKE_MAX_PER_RUN}).")
+                        help=f"Maksimum like setiap pusingan (lalai {config.LIKE_MAX_PER_RUN}; 0 = tanpa had).")
     parser.add_argument("--query", action="append", default=None,
                         help="Query carian khusus (boleh ulang). Contoh: --query \"nak cari kelas english\"")
     parser.add_argument("--queries-per-run", type=int, default=config.LIKE_QUERIES_PER_RUN,
@@ -381,7 +384,7 @@ def main() -> int:
     headless = config.HEADLESS_MODE and not args.show_browser
     kw = dict(
         dry_run=dry_run,
-        max_likes=max(1, args.max_likes),
+        max_likes=max(0, args.max_likes),
         custom_queries=args.query,
         queries_per_run=args.queries_per_run,
         headless=headless,

@@ -258,6 +258,20 @@ class TestCampaignRunner(unittest.TestCase):
         self.assertEqual(history["likes"], [])
         self.assertIn("bukan Malaysia", history["seen"]["/@candidate_ok/post/OK"]["action"])
 
+    def test_max_likes_zero_means_unlimited(self) -> None:
+        decisions = {
+            1: {"like": True, "intent": "looking_for_class", "reason": "Bertanya kelas", "source": "ai"},
+            2: {"like": True, "intent": "looking_for_class", "reason": "Bertanya kelas", "source": "ai"},
+        }
+        with tempfile.TemporaryDirectory() as td:
+            ok, like_mock, history, _logger = self._run_with_mocks(
+                Path(td), dry_run=False, decisions=decisions,
+                malaysia=("malaysia", "Malaysia"), max_likes=0,
+            )
+        self.assertTrue(ok)
+        self.assertEqual(like_mock.call_count, 2)
+        self.assertEqual(len(history["likes"]), 2)
+
     def test_engagement_logger_is_separate_from_posting_log(self) -> None:
         """Logger auto-like tidak boleh propagate ke root (bot_activity.log)."""
         import engagement_campaign as ec

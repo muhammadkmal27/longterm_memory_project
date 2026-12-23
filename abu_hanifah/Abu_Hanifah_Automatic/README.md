@@ -268,7 +268,7 @@ Carian Threads (Playwright headless, profil threads_profile yang sama)
   → kumpul post baharu (buang pendua & yang pernah dinilai)
   → DeepSeek nilai setiap post: LIKE atau SKIP
   → semakan "Based in: Malaysia" (menu More → About this profile)
-  → LIKE hanya post lulus (maks 2 setiap pusingan + jeda 18-40s)
+  → LIKE hanya post lulus (tanpa had dalam laluan berjadual + jeda 18-40s)
   → semua keputusan direkod ke engagement_history.json
 ```
 
@@ -290,12 +290,17 @@ Hanya `Based in: Malaysia` diluluskan. Jika profil tiada tetapan lokasi (`Not sh
 kandungan berbahasa Melayu Malaysia digunakan sebagai ganti; jika tiada juga → SKIP.
 Negara lain (cth `Based in: Georgia`, `Indonesia`) → SKIP.
 
-**Scan berterusan?** Tidak — lebih selamat & menjimatkan: setiap pusingan hanya **2 query berputar**
-(10 query BM: *nak cari kelas english, kelas english dewasa, macam mana nak praktis english, nak improve
+**Scan berterusan?** Tidak — lebih selamat & menjimatkan: setiap pusingan carian menggunakan query
+BM (*nak cari kelas english, kelas english dewasa, macam mana nak praktis english, nak improve
 english, belajar english sendiri, nak fasih english, cari kelas english, praktis speaking english,
-nak belajar english, kelas english online*), buang post yang pernah dinilai (tiada like berulang),
-maksimum **2 like** setiap pusingan dengan jeda manusia sebenar. Boleh dijadualkan (cth setiap 90 minit)
-atau jalankan secara manual.
+nak belajar english, kelas english online, cara ajar anak english, anak belajar english*), buang post
+yang pernah dinilai (tiada like berulang), dan like setiap post yang lulus dengan jeda manusia sebenar
+(18–40 saat). Boleh dijadualkan atau jalankan secara manual.
+
+Laluan berjadual (`MULA_LIKE_AI.bat`) kini menggunakan `--max-likes 0 --queries-per-run 999`:
+**tanpa had like** setiap pusingan dan **semua query** dijalankan, jadi ia like sebanyak mungkin
+post yang lulus AI + semakan Malaysia dalam satu pusingan. Kekalkan jeda 18–40 saat supaya kelihatan
+seperti manusia; `seen` dalam `engagement_history.json` menghalang like berulang pada post sama.
 
 > ⚠️ **Mod lalai ialah DRY-RUN** — tiada Like ditekan. Mesti tambah `--live` untuk like sebenar.
 
@@ -313,6 +318,9 @@ python engagement_campaign.py --dry-run --query "nak cari kelas english"
 # 3) LIKE sebenar (maks 2 setiap pusingan)
 python engagement_campaign.py --live --max-likes 2
 
+# 3b) LIKE sebanyak mungkin (tanpa had like, semua query)
+python engagement_campaign.py --live --max-likes 0 --queries-per-run 999
+
 # 4) Lihat sejarah like & keputusan
 python engagement_campaign.py --history
 
@@ -322,14 +330,14 @@ python engagement_campaign.py --status
 # 5) Berjalan berterusan setiap 90 minit (tutup terminal untuk berhenti)
 python engagement_campaign.py --live --loop --interval-minutes 90
 
-# Atau klik dua kali: MULA_LIKE_AI.bat (--live --max-likes 2, log ke logs\engagement_run.log)
+# Atau klik dua kali: MULA_LIKE_AI.bat (--live --max-likes 0 --queries-per-run 999, log ke logs\engagement_run.log)
 ```
 
 | Flag | Fungsi |
 | :--- | :--- |
 | `--dry-run` | Nilai & lapor sahaja (lalai) — tiada like |
 | `--live` | Tekan Like sebenar pada post lulus |
-| `--max-likes N` | Had like setiap pusingan (lalai 2) |
+| `--max-likes N` | Had like setiap pusingan (lalai 3; **0 = tanpa had**) |
 | `--query "..."` | Query carian khusus (boleh ulang) |
 | `--queries-per-run N` | Bilangan query berputar setiap pusingan (lalai 2) |
 | `--show-browser` | Papar Chrome untuk debugging |
@@ -345,8 +353,8 @@ python engagement_campaign.py --live --loop --interval-minutes 90
 | [`engagement_filter.py`](engagement_filter.py) | Prompt AI + panggilan DeepSeek (batch JSON), fallback heuristik (corak iklan & carian BM) |
 | [`liker.py`](liker.py) | Playwright: `collect_posts`, `check_profile_based_in`, `open_post_and_like`, tunggu profil bebas |
 | [`engagement_campaign.py`](engagement_campaign.py) | Runner: query berputar, AI, semakan Malaysia, like, sejarah |
-| [`test_engagement_filter.py`](test_engagement_filter.py) | 13 ujian unit (heuristik contoh sebenar, AI JSON, fallback, dry-run/live, skip bukan-Malaysia) |
-| `MULA_LIKE_AI.bat` | Pelancar satu klik (`--live --max-likes 2`) |
+| [`test_engagement_filter.py`](test_engagement_filter.py) | Ujian unit (heuristik contoh sebenar, AI JSON, fallback, dry-run/live, skip bukan-Malaysia, mod tanpa had) |
+| `MULA_LIKE_AI.bat` | Pelancar satu klik (`--live --max-likes 0 --queries-per-run 999`) |
 
 **Nota keselamatan:** profil Chrome `threads_profile` dikongsi dengan kempen posting 1.0. Jika
 `ai_campaign.py` sedang berjalan, auto-like akan **menunggu** sehingga profil bebas (elak konflik).
@@ -357,7 +365,7 @@ Data runtime (`engagement_history.json`, `engagement_activity.log`, `logs/`) di-
 | Task | Trigger | Komponen |
 | :--- | :--- | :--- |
 | `AbuHanifahThreadsAI` | Setiap 1 jam pada :20 | Posting iklan 1.0 (`MULA_KEMPEN_AI.bat`) |
-| `AbuHanifahThreadsLike` | **Setiap 2 jam pada :50** + `StartWhenAvailable` | Auto-Like 2.0 (`wscript.exe run_hidden.vbs MULA_LIKE_AI.bat` → `--live --max-likes 2`) |
+| `AbuHanifahThreadsLike` | **Setiap 2 jam pada :50** + `StartWhenAvailable` | Auto-Like 2.0 (`wscript.exe run_hidden.vbs MULA_LIKE_AI.bat` → `--live --max-likes 0 --queries-per-run 999`) |
 
 - Didaftarkan pada 22 Dis 2026; `run_hidden.vbs` menerima argumen nama `.bat` (`run_hidden.vbs MULA_LIKE_AI.bat`).
 - Ofset :50 dipilih supaya tidak bertembung dengan posting 1.0 pada :20.
