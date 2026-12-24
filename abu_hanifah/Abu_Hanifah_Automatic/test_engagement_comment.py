@@ -210,6 +210,45 @@ class TestEngagementCommentRunner(unittest.TestCase):
         self.assertEqual(extract_post_id("https://www.threads.com/@a/post/DhRwLgmOWXc/"), "DhRwLgmOWXc")
         self.assertEqual(extract_post_id("https://www.threads.com/@a"), "")
 
+    def test_resolve_root_post_climbs_from_comment_to_main_post(self) -> None:
+        """Post yang di-like ialah komen (reply) -> komen sepatutnya pada POST UTAMA (root)."""
+        from commenter import parse_thread_posts, resolve_root_post
+
+        def post(code: str, pk: str, user: str, reply_to: str = "") -> dict:
+            return {
+                "code": code,
+                "pk": pk,
+                "user": {"username": user},
+                "text_post_app_info": {"reply_to_post_id": reply_to or None},
+            }
+
+        data = {
+            "require": {
+                "data": {
+                    "posts": [
+                        post("ROOT1", "1001", "ainahafizahmf"),
+                        post("REPLY2", "1002", "_nurf4", "1001"),
+                        post("REPLY3", "1003", "zliaabdullah22", "1002"),
+                    ]
+                }
+            }
+        }
+        html = '<script type="application/json">' + json.dumps(data) + "</script>"
+        posts = parse_thread_posts(html)
+        self.assertEqual(len(posts), 3)
+        self.assertEqual(resolve_root_post(html, "REPLY3"), ("ROOT1", "ainahafizahmf"))
+        self.assertEqual(resolve_root_post(html, "REPLY2"), ("ROOT1", "ainahafizahmf"))
+        # Post yang memang root kekal sebagai root
+        self.assertEqual(resolve_root_post(html, "ROOT1"), ("ROOT1", "ainahafizahmf"))
+        # Rantaian tidak lengkap / tiada JSON -> None (fallback kepada post asal)
+        partial = {
+            "require": {"posts": [post("REPLY9", "2002", "someone", "9999")]}
+        }
+        html_partial = '<script type="application/json">' + json.dumps(partial) + "</script>"
+        self.assertIsNone(resolve_root_post(html_partial, "REPLY9"))
+        self.assertIsNone(resolve_root_post(html_partial, "MISSING"))
+        self.assertIsNone(resolve_root_post("", "ROOT1"))
+
 
 if __name__ == "__main__":
     unittest.main()

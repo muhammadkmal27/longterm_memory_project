@@ -6,6 +6,7 @@ sudah mengomen, kemudian menaip copywriting ke dalam kotak Reply dan menekan Pos
 
 from __future__ import annotations
 
+import json
 import re
 import time
 
@@ -20,12 +21,81 @@ _DIALOG_WITH_TEXTBOX = (
     'div[role="dialog"]:has(div[role="textbox"][contenteditable="true"])'
 )
 _VISIBLE_TEXTBOX = 'div[role="textbox"][contenteditable="true"]:visible'
+_JSON_SCRIPT_RE = re.compile(
+    r'<script[^>]*type="application/json"[^>]*>(.*?)</script>', re.S
+)
 
 
 def extract_post_id(post_url: str) -> str:
     """Ambil ID post daripada URL permalink (cth .../post/DhSpFBGI1wU -> DhSpFBGI1wU)."""
     match = re.search(r"/post/([A-Za-z0-9_-]+)", post_url or "")
     return match.group(1) if match else ""
+
+
+def _walk_posts(node, out: list) -> None:
+    if isinstance(node, dict):
+        if isinstance(node.get("code"), str) and node.get("pk"):
+            out.append(node)
+        for value in node.values():
+            _walk_posts(value, out)
+    elif isinstance(node, list):
+        for value in node:
+            _walk_posts(value, out)
+
+
+def parse_thread_posts(html: str) -> dict[str, dict]:
+    """Huraikan objek post daripada blok JSON dalam halaman thread.
+
+    Returns { code: {code, pk, username, reply_to} }.
+    """
+    posts: dict[str, dict] = {}
+    for match in _JSON_SCRIPT_RE.finditer(html or ""):
+        try:
+            data = json.loads(match.group(1))
+        except (ValueError, TypeError):
+            continue
+        collected: list = []
+        _walk_posts(data, collected)
+        for p in collected:
+            code = p.get("code") or ""
+            pk = str(p.get("pk") or "")
+            if not code or not pk or code in posts:
+                continue
+            info = p.get("text_post_app_info") or {}
+            reply_to = info.get("reply_to_post_id")
+            posts[code] = {
+                "code": code,
+                "pk": pk,
+                "username": ((p.get("user") or {}).get("username") or ""),
+                "reply_to": str(reply_to) if reply_to else "",
+            }
+    return posts
+
+
+def resolve_root_post(html: str, target_code: str) -> tuple[str, str] | None:
+    """Cari POST UTAMA (root) sesuatu thread daripada halaman post yang di-like.
+
+    Jika post yang di-like itu sendiri ialah komen/balasan (reply) dalam thread,
+    kita naik ke induk sehingga post teratas (reply_to kosong).
+    Returns (root_code, root_username) atau None jika tidak dapat ditentukan.
+    """
+    posts = parse_thread_posts(html)
+    cur = posts.get(target_code)
+    if not cur:
+        return None
+    by_pk = {p["pk"]: p for p in posts.values()}
+    seen: set[str] = set()
+    while cur.get("reply_to"):
+        if cur["code"] in seen:
+            return None  # kitaran — baikan
+        seen.add(cur["code"])
+        parent = by_pk.get(cur["reply_to"])
+        if not parent:
+            return None  # rantaian tidak lengkap dalam JSON halaman
+        cur = parent
+    if not cur.get("username"):
+        return None
+    return cur["code"], cur["username"]
 
 
 def _reply_button_for_post(page, post_url: str):
@@ -192,6 +262,20 @@ def open_post_and_comment(
         page.goto(post_url, wait_until="domcontentloaded", timeout=config.PAGE_TIMEOUT_MS)
         page.wait_for_timeout(3500)
 
+        # Post yang di-like mungkin ialah komen (reply) dalam sesuatu thread.
+        # Kita mengomen pada POST UTAMA (root) thread itu, bukan pada komen tersebut.
+        target_url = post_url
+        target_code = extract_post_id(post_url)
+        try:
+            root = resolve_root_post(page.content(), target_code)
+        except Exception:
+            root = None
+        if root and root[0] and root[0] != target_code:
+            root_url = f"{config.THREADS_URL}/@{root[1]}/post/{root[0]}"
+            page.goto(root_url, wait_until="domcontentloaded", timeout=config.PAGE_TIMEOUT_MS)
+            page.wait_for_timeout(3500)
+            target_url = root_url
+
         own = (own_username or "").strip().lstrip("@")
         if not own:
             try:
@@ -203,7 +287,7 @@ def open_post_and_comment(
         if own and has_own_comment(page, own):
             return True, "sudah dikomen"
 
-        reply_btn = _reply_button_for_post(page, post_url)
+        reply_btn = _reply_button_for_post(page, target_url)
         if reply_btn is None:
             return False, "butang Reply tidak dijumpai"
         if dry_run:

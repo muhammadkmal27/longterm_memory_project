@@ -439,16 +439,27 @@ Baca senarai post yang telah di-LIKE (engagement_history.json)
   → tapis yang belum dikomen (comment_history.json) + belum had cubaan (maks 2)
   → had 3 komen setiap pusingan (tiada had harian, tiada sekatan waktu)
   → jeda RAWAK 4–10 minit antara komen
-  → buka permalink post → cari kad post TARGET → klik Reply → taip copywriting
+  → buka permalink post yang di-like → tentukan POST UTAMA (root) thread
+      • jika post yang di-like itu sendiri ialah komen/reply → naik ke post teratas
+      • jika ia sudah post utama → kekal
+  → buka halaman post utama → cari kad post TARGET → klik Reply → taip copywriting
     (perlahan 25ms/aksara) → tekan Post
   → semak jika akaun sendiri sudah komen (elak komen berganda)
   → rekod ke comment_history.json; log ke comment_activity.log
 ```
 
-**Nota post jenis thread (Reply to @...):** pada halaman post yang membalas post lain, kad post induk
-dipaparkan di atas. Butang Reply yang diklik mesti milik **kad post target** (dicari melalui pautan
-`/post/<id>`), bukan butang Reply pertama di halaman — jika tidak, Threads membuka composer inline
-untuk post induk dan komen gagal dihantar.
+**Komen sentiasa pada POST UTAMA (root) thread — bukan pada komen orang lain.**
+Banyak post yang di-like oleh Fasa 1 sebenarnya ialah **komen/balasan (reply)** dalam sesuatu thread
+(contoh: `@hidayahahmad._` membalas komen `@puteri_ismail`, `@_nurf4` membalas post `@ainahafizahmf`).
+Untuk elak komen kita tersangkut pada komen orang lain, bot membaca JSON halaman Threads
+(`parse_thread_posts` / `resolve_root_post` dalam [`commenter.py`](commenter.py)) dan menaiki
+rantaian `reply_to_post_id` sehingga post teratas (root) thread itu, kemudian mengomen **pada post
+utama tersebut**. Jika rantaian tidak dapat ditentukan, bot kekal mengomen pada post yang di-like.
+
+**Nota teknikal post jenis thread (Reply to @...):** pada halaman post yang membalas post lain, kad
+post induk dipaparkan di atas. Butang Reply yang diklik mesti milik **kad post target** (dicari
+melalui pautan `/post/<id>`), bukan butang Reply pertama di halaman — jika tidak, Threads membuka
+composer inline untuk post induk dan komen gagal dihantar.
 
 **Kenapa ia tidak dianggap spam:**
 - Hanya komen pada post yang **sudah lulus penapis AI + semakan Malaysia + di-like** (sangat relevan).
