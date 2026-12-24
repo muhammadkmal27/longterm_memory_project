@@ -18,7 +18,7 @@ Memberi status ringkas Kempen Threads 2.0 Fasa 2 (auto-komen) — berapa post di
 
 ## Nota Penting
 - Auto-komen hanya berjalan pada post yang **telah di-like** oleh Fasa 1 (AI filter + Malaysia).
-- Kadar: maks 3 komen/pusingan, 12 komen/hari, jeda rawak 4–10 minit, waktu aktif 9 pagi–11 malam.
+- Kadar: maks 3 komen/pusingan, tiada had harian / sekatan waktu, jeda rawak 4–10 minit.
 - Jika status kata "Belum dikomen" tinggi, ia akan diproses pada pusingan seterusnya (setiap 1 jam pada :25).
 - Log ringkasan larian: `logs\comment_run.log`. Log komen: `comment_activity.log`. Sejarah: `comment_history.json`.
 - Untuk status auto-like (Fasa 1): `python engagement_campaign.py --status`.

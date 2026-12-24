@@ -29,7 +29,7 @@ Sistem automasi hantaran promosi ke **Threads** khas untuk mempromosikan **Bijak
 | **Guna AI?** | ✅ Ya — DeepSeek jana ayat segar setiap pusingan | ✅ Ya — DeepSeek nilai LIKE/SKIP (batch JSON) + fallback heuristik | ❌ Tidak — teks sama untuk semua post |
 | **Sasaran / penapis** | Tiada (post iklan ke akaun sendiri) | Individu **Malaysia** (`Based in: Malaysia` / teks BM Malaysia) yang bertanya tentang kelas English / cara praktis English / cara ajar anak English; **tolak** iklan guru/tuisyen, kandungan Indonesia, engagement bait | Hanya post yang **sudah lulus** Fasa 1 (di-like) — belum dikomen & belum had cubaan |
 | **Mod lalai** | Automatik (tiada flag perlu) | `--dry-run` (lalai) — perlu `--live` untuk like sebenar | `--dry-run` (lalai) — perlu `--live` untuk komen sebenar |
-| **Had kadar** | 1 post setiap jam (+ jitter ±5 minit) | **Tanpa had like** setiap pusingan (laluan berjadual), jeda **18–40 saat** antara like, semua 12 query dijalankan | **3 komen/pusingan**, **12 komen/hari**, jeda rawak **4–10 minit**, waktu aktif **9 pagi–11 malam**, maks 2 cubaan/post, elak komen berganda |
+| **Had kadar** | 1 post setiap jam (+ jitter ±5 minit) | **Tanpa had like** setiap pusingan (laluan berjadual), jeda **18–40 saat** antara like, semua 12 query dijalankan | **3 komen/pusingan** (tanpa had harian, tiada sekatan waktu), jeda rawak **4–10 minit**, maks 2 cubaan/post, elak komen berganda |
 | **Saringan tarikh** | — | Carian **Recent** (hanya post **hari ini**, diutamakan) + carian **Top** | — |
 | **Kekerapan / Task** | Setiap 1 jam pada **:20** — `AbuHanifahThreadsAI` | Setiap 2 jam pada **:50** — `AbuHanifahThreadsLike` | Setiap 1 jam pada **:25** — `AbuHanifahThreadsComment` |
 | **Pelancar** | `MULA_KEMPEN_AI.bat` → `ai_campaign.py --variation 3` | `MULA_LIKE_AI.bat` → `engagement_campaign.py --live --max-likes 0 --queries-per-run 999` | `MULA_KOMEN_AI.bat` → `engagement_comment.py --live --max-comments 3` |
@@ -437,23 +437,30 @@ Setiap pusingan (`engagement_comment.py`, berjadual setiap 1 jam pada :25):
 ```
 Baca senarai post yang telah di-LIKE (engagement_history.json)
   → tapis yang belum dikomen (comment_history.json) + belum had cubaan (maks 2)
-  → semak waktu aktif (9:00 pagi – 11:00 malam) + had harian (12 komen)
-  → had 3 komen setiap pusingan, jeda RAWAK 4–10 minit antara komen
-  → buka permalink post → klik Reply → taip copywriting (perlahan 25ms/aksara) → tekan Post
+  → had 3 komen setiap pusingan (tiada had harian, tiada sekatan waktu)
+  → jeda RAWAK 4–10 minit antara komen
+  → buka permalink post → cari kad post TARGET → klik Reply → taip copywriting
+    (perlahan 25ms/aksara) → tekan Post
   → semak jika akaun sendiri sudah komen (elak komen berganda)
   → rekod ke comment_history.json; log ke comment_activity.log
 ```
 
+**Nota post jenis thread (Reply to @...):** pada halaman post yang membalas post lain, kad post induk
+dipaparkan di atas. Butang Reply yang diklik mesti milik **kad post target** (dicari melalui pautan
+`/post/<id>`), bukan butang Reply pertama di halaman — jika tidak, Threads membuka composer inline
+untuk post induk dan komen gagal dihantar.
+
 **Kenapa ia tidak dianggap spam:**
 - Hanya komen pada post yang **sudah lulus penapis AI + semakan Malaysia + di-like** (sangat relevan).
 - **Jeda rawak 4–10 minit** antara komen (bukan selang tetap seperti bot).
-- **Had 3 komen setiap pusingan** dan **12 komen sehari**; hanya **9 pagi–11 malam**.
+- **Had 3 komen setiap pusingan** (laluan berjadual); tiada had harian / sekatan waktu kerana
+  komputer ditutup pada malam.
 - Taip perlahan seperti manusia, dan komen berlaku **lewat** (pusingan berjadual berasingan),
   bukan serta-merta selepas like.
 - **Elak komen berganda**: `comment_history.json` + semakan kad komen di halaman post.
 - ⚠️ **Nasihat:** teks sama + pautan sama berulang kali adalah isyarat spam paling kuat di Threads.
   Jika komen mula disembunyikan/dihadkan, cadangan: tambah 2–3 variasi kecil copywriting (ayat
-  pembuka berbeza) atau kurangkan `COMMENT_DAILY_MAX`. (Buat masa ini satu copywriting seperti diminta.)
+  pembuka berbeza) atau tetapkan `COMMENT_DAILY_MAX` kepada nilai > 0. (Buat masa ini satu copywriting seperti diminta.)
 
 ### Copywriting komen (dalam `config.COMMENT_TEXT`)
 
@@ -479,7 +486,7 @@ python engagement_comment.py --live --max-comments 3
 # 3) Komen satu post sahaja (untuk ujian pantas)
 python engagement_comment.py --live --max-comments 1
 
-# 4) Komen semua post yang belum dikomen dalam satu larian (had harian tetap dikenakan)
+# 4) Komen semua post yang belum dikomen dalam satu larian (tanpa had per pusingan)
 python engagement_comment.py --live --max-comments 0
 
 # 5) Status ringkas / sejarah like → komen
@@ -495,16 +502,17 @@ python engagement_comment.py --history
 | `--live` | Hantar komen sebenar |
 | `--max-comments N` | Had komen setiap pusingan (lalai 3; **0 = tanpa had**) |
 | `--delay-min S` / `--delay-max S` | Jeda rawak (saat) antara komen (lalai 240–600s = 4–10 minit) |
-| `--no-hours-check` | Abaikan waktu aktif 9 pagi–11 malam |
-| `--ignore-daily-cap` | Abaikan had harian 12 komen (tidak disyorkan) |
+| `--no-hours-check` | Abaikan sekatan waktu aktif (lalai: tiada sekatan) |
+| `--ignore-daily-cap` | Abaikan had harian (lalai: tiada had harian) |
 | `--text "..."` | Ganti copywriting untuk larian ini sahaja |
 | `--show-browser` | Papar Chrome untuk debugging |
 | `--status` | Ringkasan pendek: post di-like, sudah/belum dikomen, komen hari ini, jadual |
 | `--history` | Senarai setiap post di-like bersama status komen |
 
 **Tetapan dalam [`config.py`](config.py):** `COMMENT_TEXT`, `COMMENT_MAX_PER_RUN = 3`,
-`COMMENT_DAILY_MAX = 12`, `COMMENT_DELAY_MIN_SECONDS = 240`, `COMMENT_DELAY_MAX_SECONDS = 600`,
-`COMMENT_ACTIVE_HOURS = (9, 23)`, `COMMENT_MAX_ATTEMPTS = 2`.
+`COMMENT_DAILY_MAX = 0` (0 = tanpa had harian), `COMMENT_DELAY_MIN_SECONDS = 240`,
+`COMMENT_DELAY_MAX_SECONDS = 600`, `COMMENT_ACTIVE_HOURS = (0, 24)` (tiada sekatan waktu),
+`COMMENT_MAX_ATTEMPTS = 2`.
 
 ### Modul Fasa 2
 

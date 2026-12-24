@@ -6,7 +6,7 @@ cd /d "%~dp0"
 rem ============================================================
 rem  KEMPEN THREADS 2.0 - FASA 2: AUTO-KOMEN (selepas like)
 rem  Komen copywriting tetap pada setiap post yang telah di-like.
-rem  Jarak rawak 4-10 minit, maks 3 komen/pusingan, had 12/hari.
+rem  Jarak rawak 4-10 minit, maks 3 komen/pusingan, tiada had harian.
 rem
 rem  Untuk ujian tanpa komen: python engagement_comment.py --dry-run
 rem  Untuk pusingan biasa:    python engagement_comment.py --live --max-comments 3

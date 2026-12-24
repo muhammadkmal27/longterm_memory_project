@@ -41,8 +41,8 @@ Get-ScheduledTask -TaskName "AbuHanifahThreadsAI" -ErrorAction SilentlyContinue
 > jika posting sedang berjalan. Untuk semak: `Get-ScheduledTaskInfo -TaskName "AbuHanifahThreadsLike"`.
 
 > **Nota Kempen 2.0 (Auto-Komen):** task `AbuHanifahThreadsComment` berjalan setiap 1 jam pada minit :25.
-> Ia mengomen copywriting tetap pada post yang telah di-like sahaja (maks 3 komen/pusingan, 12/hari,
-> jeda rawak 4-10 minit, waktu aktif 9 pagi-11 malam). Jangan jalankan `engagement_comment.py --live`
+> Ia mengomen copywriting tetap pada post yang telah di-like sahaja (maks 3 komen/pusingan,
+> tiada had harian / sekatan waktu, jeda rawak 4-10 minit). Jangan jalankan `engagement_comment.py --live`
 > serentak secara manual kerana task ini sudah aktif. Untuk semak: `python engagement_comment.py --status`.
 
 > **Maksudnya:** task Windows + `ai_*` ialah kempen **AI jana ayat segar setiap jam** yang dipasang oleh Copilot DeepSeek. Antigravity tidak perlu dan tidak patut memasang versi kedua.

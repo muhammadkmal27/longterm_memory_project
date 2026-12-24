@@ -174,12 +174,41 @@ class TestEngagementCommentRunner(unittest.TestCase):
         comment_mock.assert_not_called()
         self.assertEqual(len(history["comments"]), 1)
 
+    def test_daily_cap_zero_means_unlimited(self) -> None:
+        from datetime import datetime
+
+        stamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        existing = [
+            {"timestamp": stamp, "status": "komen berjaya", "post_url": f"https://www.threads.com/@x/post/X{i}"}
+            for i in range(15)
+        ]
+        with tempfile.TemporaryDirectory() as td:
+            with patch.object(config, "COMMENT_DAILY_MAX", 0):
+                ok, comment_mock, _sleep, _logger, history = self._run(
+                    Path(td), [_like("a", "A")], comments=existing,
+                    dry_run=False, max_comments=5, respect_hours=False,
+                    delay_min=1, delay_max=2,
+                )
+        self.assertTrue(ok)
+        self.assertEqual(comment_mock.call_count, 1)
+        self.assertEqual(len(history["comments"]), 16)
+
     def test_comment_logger_is_separate_from_posting_log(self) -> None:
         import engagement_comment as ec
 
         self.assertFalse(ec.logger.propagate)
         self.assertNotEqual(ec.logger.name, "root")
         self.assertTrue(str(ec.config.COMMENT_LOG_FILE).endswith("comment_activity.log"))
+
+    def test_extract_post_id_from_permalink(self) -> None:
+        from commenter import extract_post_id
+
+        self.assertEqual(
+            extract_post_id("https://www.threads.com/@hidayahahmad._/post/DhSpFBGI1wU"),
+            "DhSpFBGI1wU",
+        )
+        self.assertEqual(extract_post_id("https://www.threads.com/@a/post/DhRwLgmOWXc/"), "DhRwLgmOWXc")
+        self.assertEqual(extract_post_id("https://www.threads.com/@a"), "")
 
 
 if __name__ == "__main__":

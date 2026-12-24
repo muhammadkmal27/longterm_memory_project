@@ -6,6 +6,7 @@ sudah mengomen, kemudian menaip copywriting ke dalam kotak Reply dan menekan Pos
 
 from __future__ import annotations
 
+import re
 import time
 
 import config
@@ -18,6 +19,43 @@ _DIALOG_TEXTBOX = 'div[role="dialog"] div[role="textbox"][contenteditable="true"
 _DIALOG_WITH_TEXTBOX = (
     'div[role="dialog"]:has(div[role="textbox"][contenteditable="true"])'
 )
+_VISIBLE_TEXTBOX = 'div[role="textbox"][contenteditable="true"]:visible'
+
+
+def extract_post_id(post_url: str) -> str:
+    """Ambil ID post daripada URL permalink (cth .../post/DhSpFBGI1wU -> DhSpFBGI1wU)."""
+    match = re.search(r"/post/([A-Za-z0-9_-]+)", post_url or "")
+    return match.group(1) if match else ""
+
+
+def _reply_button_for_post(page, post_url: str):
+    """Cari butang Reply pada kad post TARGET sahaja.
+
+    Halaman thread (post yang membalas post lain) memaparkan kad post induk di atas.
+    Jika kita klik butang Reply pertama di halaman, ia membuka composer inline untuk
+    post induk (tiada dialog Post). Jadi kita skop carian kepada kad yang mengandungi
+    pautan post target.
+    """
+    post_id = extract_post_id(post_url)
+    if post_id:
+        cards = page.locator('div[data-pressable-container="true"]').filter(
+            has=page.locator(f'a[href*="/post/{post_id}"]')
+        )
+        try:
+            count = cards.count()
+        except Exception:
+            count = 0
+        for idx in range(count):
+            btn = cards.nth(idx).locator(_REPLY_VISIBLE)
+            try:
+                if btn.count() > 0:
+                    return btn.first
+            except Exception:
+                continue
+    reply_btn = page.locator(_REPLY_VISIBLE)
+    if reply_btn.count() == 0:
+        return None
+    return reply_btn.first
 
 _OWN_COMMENT_JS = """(own) => {
   const handle = (own || '').toLowerCase();
@@ -45,9 +83,11 @@ def has_own_comment(page, own_username: str) -> bool:
         return False
 
 
-def _type_comment(page, text: str) -> None:
+def _type_comment(page, text: str, box=None) -> None:
     """Taip copywriting baris demi baris (Shift+Enter untuk baris baharu)."""
-    box = page.locator(_DIALOG_TEXTBOX).first
+    box = box or _find_comment_textbox(page)
+    if box is None:
+        raise RuntimeError("kotak komen tidak dijumpai")
     box.click()
     page.wait_for_timeout(400)
     lines = text.split("\n")
@@ -63,21 +103,29 @@ def _click_post(page) -> bool:
     """Tekan butang Post dalam dialog komen (tunggu sehingga tidak disabled)."""
     dialog = page.locator(_DIALOG_WITH_TEXTBOX).first
     for _ in range(15):
+        roots = [dialog]
         try:
-            buttons = dialog.locator('[role="button"], button')
-            for i in range(buttons.count()):
-                b = buttons.nth(i)
-                try:
-                    if (
-                        (b.inner_text() or "").strip() == "Post"
-                        and b.get_attribute("aria-disabled") != "true"
-                    ):
-                        b.click(timeout=5000)
-                        return True
-                except Exception:
-                    continue
+            if dialog.count() == 0:
+                roots = [page]
         except Exception:
-            pass
+            roots = [page]
+        for root in roots:
+            try:
+                buttons = root.locator('[role="button"], button')
+                for i in range(buttons.count()):
+                    b = buttons.nth(i)
+                    try:
+                        if (
+                            (b.inner_text() or "").strip() == "Post"
+                            and b.is_visible()
+                            and b.get_attribute("aria-disabled") != "true"
+                        ):
+                            b.click(timeout=5000)
+                            return True
+                    except Exception:
+                        continue
+            except Exception:
+                pass
         page.wait_for_timeout(700)
     return False
 
@@ -99,6 +147,32 @@ def _wait_dialog_closed(page, timeout_seconds: int = 25) -> bool:
         except Exception:
             return True
     return False
+
+
+def _find_comment_textbox(page, timeout_seconds: float = 8.0):
+    """Kotak komen: tunggu kotak dalam DIALOG dahulu; fallback kepada composer inline.
+
+    Jangan terus guna textbox kelihatan pertama (composer inline) kerana selepas
+    dialog dibuka, composer inline berada di belakang overlay dan klik akan disekat.
+    """
+    deadline = time.time() + max(0.0, timeout_seconds)
+    while True:
+        try:
+            dialog_box = page.locator(_DIALOG_TEXTBOX)
+            if dialog_box.count() > 0 and dialog_box.first.is_visible():
+                return dialog_box.first
+        except Exception:
+            pass
+        if time.time() >= deadline:
+            break
+        page.wait_for_timeout(400)
+    try:
+        inline_box = page.locator(_VISIBLE_TEXTBOX)
+        if inline_box.count() > 0 and inline_box.first.is_visible():
+            return inline_box.first
+    except Exception:
+        pass
+    return None
 
 
 def open_post_and_comment(
@@ -129,20 +203,19 @@ def open_post_and_comment(
         if own and has_own_comment(page, own):
             return True, "sudah dikomen"
 
-        reply_btn = page.locator(_REPLY_VISIBLE)
-        if reply_btn.count() == 0:
+        reply_btn = _reply_button_for_post(page, post_url)
+        if reply_btn is None:
             return False, "butang Reply tidak dijumpai"
         if dry_run:
             return True, "dry-run (belum dihantar)"
 
-        reply_btn.first.click(timeout=6000)
+        reply_btn.click(timeout=6000)
         page.wait_for_timeout(1500)
-        try:
-            page.wait_for_selector(_DIALOG_TEXTBOX, state="visible", timeout=6000)
-        except Exception:
+        box = _find_comment_textbox(page)
+        if box is None:
             return False, "kotak komen tidak muncul"
 
-        _type_comment(page, text)
+        _type_comment(page, text, box)
         page.wait_for_timeout(2500)  # beri masa pautan diproses
         if not _click_post(page):
             return False, "butang Post tidak dapat ditekan"

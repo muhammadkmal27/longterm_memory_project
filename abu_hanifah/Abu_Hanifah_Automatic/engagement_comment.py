@@ -172,18 +172,20 @@ def run_once(
             return True
 
     done_today = comments_today(comment_data, started)
-    if not ignore_daily_cap and done_today >= config.COMMENT_DAILY_MAX:
-        print(f"[i] Had harian komen dicapai ({done_today}/{config.COMMENT_DAILY_MAX}). Cuba lagi esok.")
+    daily_cap = int(config.COMMENT_DAILY_MAX or 0)
+    if not ignore_daily_cap and daily_cap > 0 and done_today >= daily_cap:
+        print(f"[i] Had harian komen dicapai ({done_today}/{daily_cap}). Cuba lagi esok.")
         return True
 
     limit = len(pending) if max_comments <= 0 else min(max_comments, len(pending))
-    if not ignore_daily_cap:
-        limit = min(limit, max(0, config.COMMENT_DAILY_MAX - done_today))
+    if not ignore_daily_cap and daily_cap > 0:
+        limit = min(limit, max(0, daily_cap - done_today))
     selected = pending[:limit]
+    daily_text = f"{done_today}/{daily_cap}" if daily_cap > 0 else f"{done_today} (tanpa had)"
     print(
         f"[i] Akan proses {len(selected)} post "
         f"(had pusingan: {max_comments if max_comments > 0 else 'tanpa had'} | "
-        f"komen hari ini: {done_today}/{config.COMMENT_DAILY_MAX})"
+        f"komen hari ini: {daily_text})"
     )
 
     dmin = config.COMMENT_DELAY_MIN_SECONDS if delay_min is None else delay_min
@@ -312,7 +314,9 @@ def print_status() -> None:
     print(f"Post di-like        : {len(likes)}")
     print(f"Sudah dikomen       : {len(done)}")
     print(f"Belum dikomen       : {len(pending)}")
-    print(f"Komen hari ini      : {comments_today(comment_data)}/{config.COMMENT_DAILY_MAX}")
+    daily_cap = int(config.COMMENT_DAILY_MAX or 0)
+    daily_text = f"/{daily_cap}" if daily_cap > 0 else " (tanpa had)"
+    print(f"Komen hari ini      : {comments_today(comment_data)}{daily_text}")
     print(f"Komen terakhir      : {last_comment}")
     print(f"Larian terakhir     : {_last_run_summary()}")
     sched = _next_schedule_text()
@@ -356,7 +360,7 @@ def main() -> int:
     parser.add_argument("--delay-max", type=float, default=None,
                         help=f"Jeda maksimum antara komen dalam saat (lalai {config.COMMENT_DELAY_MAX_SECONDS}).")
     parser.add_argument("--no-hours-check", action="store_true",
-                        help="Abaikan waktu aktif (lalai hanya 9 pagi–11 malam).")
+                        help="Abaikan sekatan waktu aktif (lalai: tiada sekatan waktu).")
     parser.add_argument("--ignore-daily-cap", action="store_true",
                         help="Abaikan had harian komen (tidak disyorkan).")
     parser.add_argument("--show-browser", action="store_true", help="Tunjukkan tetingkap Chrome (debug).")

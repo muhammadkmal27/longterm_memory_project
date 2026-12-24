@@ -72,9 +72,9 @@ COMMENT_TEXT = (
 )
 
 COMMENT_MAX_PER_RUN = 3           # had komen setiap pusingan (0 = tanpa had)
-COMMENT_DAILY_MAX = 12            # had komen setiap hari (elak spam)
+COMMENT_DAILY_MAX = 0             # had komen setiap hari (0 = tanpa had; laptop ditutup pada malam)
 COMMENT_DELAY_MIN_SECONDS = 240   # jeda rawak minimum antara komen (4 minit)
 COMMENT_DELAY_MAX_SECONDS = 600   # jeda rawak maksimum antara komen (10 minit)
-COMMENT_ACTIVE_HOURS = (9, 23)    # komen hanya antara 9:00 pagi hingga 11:00 malam
+COMMENT_ACTIVE_HOURS = (0, 24)    # (0, 24) = tiada sekatan waktu (laptop ditutup pada malam)
 COMMENT_MAX_ATTEMPTS = 2          # cuba semula post gagal sehingga N kali sahaja
 
