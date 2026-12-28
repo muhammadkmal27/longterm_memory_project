@@ -164,7 +164,12 @@ Salin [`.env.example`](.env.example) → `.env` dalam folder ini (fail `.env` di
 ## 📄 Laporan `ai_assisted_qa.md`
 
 Dijana di **root projek sasaran**, bersama bukti skrin dalam `.qa_audit/screenshots/` dan log
-`.qa_audit/docker_up.log`:
+`.qa_audit/docker_up.log`. Tangkapan skrin **tidak** dipadam di awal audit (disimpan 14 hari) supaya
+pautan dalam laporan lama / preview Markdown yang belum di-refresh tidak menjadi *file not found* —
+fail bernama sama ditimpa oleh audit baharu:
+
+> Jika preview Markdown masih menunjukkan laporan lama (klik gambar → "file not found"), tutup & buka
+> semula preview atau jalankan `Developer: Reload Window`.
 
 1. **Ringkasan Eksekutif** — status keseluruhan (`OK` / `PERLU SEMAKAN` / `DISYAKI ROSAK`),
    bilangan halaman (OK / amaran / disyaki rosak / tidak dinilai), dapatan AI ikut severity.

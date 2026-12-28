@@ -32,6 +32,7 @@ VISION_SYSTEM_PROMPT = (
     "Jangan reka elemen yang tiada dalam imej. Jika teks kabur, nyatakan tidak jelas."
 )
 MAX_HARD_PAGES = 60
+SHOT_RETENTION_DAYS = 14
 VIEWPORT = {"width": 1440, "height": 900}
 _ASSET_EXT_RE = re.compile(
     r"\.(?:png|jpe?g|gif|svg|webp|ico|bmp|css|js|mjs|map|json|xml|txt|pdf|zip|rar|7z|"
@@ -658,6 +659,28 @@ def _crawl_role(
     return results
 
 
+def prune_old_screenshots(screenshots_dir: Path, retention_days: int | None = None) -> int:
+    """Buang tangkapan skrin yang lebih tua daripada tempoh simpanan. Pulangkan bilangan dibuang.
+
+    Tangkapan skrin terkini **tidak** dipadam di awal audit supaya pautan dalam laporan lama
+    (atau preview Markdown yang belum di-refresh) tidak menjadi "file not found". Fail yang
+    sama nama akan ditimpa oleh audit baharu.
+    """
+    days = SHOT_RETENTION_DAYS if retention_days is None else retention_days
+    if days <= 0:
+        return 0
+    cutoff = time.time() - days * 86400
+    removed = 0
+    for old_shot in Path(screenshots_dir).glob("*.png"):
+        try:
+            if old_shot.stat().st_mtime < cutoff:
+                old_shot.unlink()
+                removed += 1
+        except OSError:
+            pass
+    return removed
+
+
 def audit_site(
     base_url: str,
     screenshots_dir: Path,
@@ -675,12 +698,7 @@ def audit_site(
     """
     screenshots_dir = Path(screenshots_dir)
     screenshots_dir.mkdir(parents=True, exist_ok=True)
-    # Buang tangkapan skrin lama supaya bukti dalam laporan sentiasa sepadan dengan audit ini.
-    for old_shot in screenshots_dir.glob("*.png"):
-        try:
-            old_shot.unlink()
-        except OSError:
-            pass
+    prune_old_screenshots(screenshots_dir)
     from playwright.sync_api import sync_playwright
 
     hard_cap = MAX_HARD_PAGES if max_pages <= 0 else min(max_pages, MAX_HARD_PAGES)

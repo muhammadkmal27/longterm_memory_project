@@ -516,6 +516,10 @@ def build_report(result: dict) -> str:
     lines.append("## Langkah Seterusnya (Untuk Tuan Semak)")
     lines.append("")
     lines.append(f"1. Buka folder `{EVIDENCE_DIR}/screenshots/` dalam projek dan semak setiap bukti skrin.")
+    lines.append(
+        "   - Jika preview Markdown masih menunjukkan laporan lama (nama fail gambar tidak dijumpai), "
+        "tutup & buka semula preview atau jalankan `Developer: Reload Window`."
+    )
     lines.append("2. Tandakan dapatan AI yang benar-benar pepijat; abaikan cadangan kosmetik jika ia reka bentuk sengaja.")
     lines.append("3. Baiki secara manual (atau minta AI lain) — tool ini sengaja **tidak** membaiki apa-apa.")
     lines.append("4. Selepas pembaikan, jalankan semula: *\"Abu Hanifah jalankan fasa 8\"* untuk audit baharu.")

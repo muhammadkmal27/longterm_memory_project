@@ -393,6 +393,26 @@ class TestRoles(unittest.TestCase):
         self.assertIn("| # | Halaman | URL |", report)
         self.assertNotIn("Peranan diuji", report)
 
+    def test_prune_old_screenshots_keeps_recent_and_removes_old(self) -> None:
+        import os
+        import time
+
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            fresh = d / "guest_01_home.png"
+            fresh.write_bytes(b"x")
+            old = d / "guest_02_video.png"
+            old.write_bytes(b"x")
+            old_ts = time.time() - (qa_visual.SHOT_RETENTION_DAYS + 1) * 86400
+            os.utime(old, (old_ts, old_ts))
+            removed = qa_visual.prune_old_screenshots(d)
+            self.assertEqual(removed, 1)
+            self.assertTrue(fresh.exists())
+            self.assertFalse(old.exists())
+            # lalai 0 = jangan buang apa-apa
+            self.assertEqual(qa_visual.prune_old_screenshots(d, retention_days=0), 0)
+            self.assertTrue(fresh.exists())
+
 
 class TestRunAuditOrchestration(unittest.TestCase):
     def test_docker_failure_cleans_up_and_writes_no_report(self) -> None:
