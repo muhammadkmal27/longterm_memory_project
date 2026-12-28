@@ -45,6 +45,7 @@ from qa_docker import (
 )
 from qa_visual import audit_site
 from qa_config import load_qa_settings, resolve_vision_model
+from qa_roles import parse_roles, prepare_role_sessions, ROLE_LABELS
 
 REPORT_NAME = "ai_assisted_qa.md"
 EVIDENCE_DIR = ".qa_audit"
@@ -249,6 +250,26 @@ def _counts(pages: list[dict]) -> dict:
     }
 
 
+def _role_order(pages: list[dict]) -> list[tuple[str, str]]:
+    """Senarai (role_key, role_label) mengikut susunan muncul dalam hasil."""
+    seen: dict[str, str] = {}
+    for page in pages:
+        key = str(page.get("role") or "guest")
+        if key not in seen:
+            seen[key] = str(page.get("role_label") or key)
+    return list(seen.items())
+
+
+def _counts_by_role(pages: list[dict]) -> list[dict]:
+    """Kiraan ringkas per peranan: jumlah halaman + verdict + isu."""
+    rows: list[dict] = []
+    for key, label in _role_order(pages):
+        subset = [p for p in pages if str(p.get("role") or "guest") == key]
+        c = _counts(subset)
+        rows.append({"key": key, "label": label, **c})
+    return rows
+
+
 def _overall_status(counts: dict) -> str:
     if counts["broken"]:
         return f"DISYAKI ROSAK — {counts['broken']} halaman perlu disemak segera"
@@ -292,12 +313,22 @@ def build_report(result: dict) -> str:
     lines.append("")
     lines.append("## Ringkasan Eksekutif")
     lines.append("")
+    role_rows = _counts_by_role(pages)
     lines.append(f"- **Status keseluruhan:** {_overall_status(counts)}")
     lines.append(
         f"- **Halaman diuji:** {counts['total']} "
         f"(OK: {counts['ok']} · Perlu semakan: {counts['warning']} · "
         f"Disyaki rosak: {counts['broken']} · Tidak dinilai: {counts['unknown']})"
     )
+    if len(role_rows) > 1 or (role_rows and role_rows[0]["key"] != "guest"):
+        lines.append(
+            "- **Peranan diuji:** "
+            + " · ".join(
+                f"{r['label']} ({r['key']}): {r['total']} halaman — OK {r['ok']}, "
+                f"amaran {r['warning']}, disyaki rosak {r['broken']}"
+                for r in role_rows
+            )
+        )
     lines.append(
         f"- **Jumlah dapatan AI:** {counts['findings_total']} "
         f"(blocking: {counts['severity']['blocking']} · major: {counts['severity']['major']} · "
@@ -319,28 +350,46 @@ def build_report(result: dict) -> str:
 
     lines.append("## Senarai Halaman")
     lines.append("")
-    lines.append("| # | Halaman | URL | HTTP | Verdict AI | Isu | Isyarat teknikal | Bukti skrin |")
-    lines.append("| :- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |")
+    multi_role = len(role_rows) > 1 or (role_rows and role_rows[0]["key"] != "guest")
+    role_cols = " Peranan |" if multi_role else ""
+    role_sep = " :--- |" if multi_role else ""
+    lines.append(f"| # |{role_cols} Halaman | URL | HTTP | Verdict AI | Isu | Isyarat teknikal | Bukti skrin |")
+    lines.append(f"| :- |{role_sep} :--- | :--- | :--- | :--- | :--- | :--- | :--- |")
     for page in pages:
         ai = page.get("ai") or {}
         findings = ai.get("findings") or []
         signals = _technical_signals(page)
         shot = page.get("screenshot") or ""
         shot_cell = f"[{Path(shot).name}]({shot})" if shot else "-"
+        role_cell = (
+            f" {_esc(page.get('role_label') or page.get('role') or 'guest')} |" if multi_role else ""
+        )
         lines.append(
-            f"| {page.get('index', '')} | {_esc(_page_label(page))} | `{_esc(page.get('final_url') or page.get('url'))}` "
+            f"| {page.get('index', '')} |{role_cell} {_esc(_page_label(page))} "
+            f"| `{_esc(page.get('final_url') or page.get('url'))}` "
             f"| {page.get('http_status') if page.get('http_status') is not None else '-'} "
             f"| **{_verdict_badge(str(ai.get('verdict') or 'tidak dinilai'))}** "
             f"| {len(findings)} | {len(signals)} | {shot_cell} |"
         )
     lines.append("")
+    if result.get("role_notes"):
+        lines.append("**Catatan peranan ujian:**")
+        lines.append("")
+        for note in result["role_notes"]:
+            lines.append(f"- {note}")
+        lines.append("")
 
     lines.append("## Dapatan Perincian")
     lines.append("")
     for page in pages:
         ai = page.get("ai") or {}
         verdict = str(ai.get("verdict") or "tidak dinilai")
-        lines.append(f"### {page.get('index', '')}. {_page_label(page)} — {_verdict_badge(verdict)}")
+        role_tag = (
+            f"[{page.get('role_label') or page.get('role') or 'guest'}] " if multi_role else ""
+        )
+        lines.append(
+            f"### {page.get('index', '')}. {role_tag}{_page_label(page)} — {_verdict_badge(verdict)}"
+        )
         lines.append("")
         lines.append(f"- **URL:** `{page.get('final_url') or page.get('url')}`")
         http_status = page.get("http_status")
@@ -433,23 +482,33 @@ def build_report(result: dict) -> str:
     lines.append(
         "2. **Playwright (read-only):** Chrome headless, viewport 1440×900, tangkapan skrin penuh "
         "(full-page) selepas scroll untuk memuatkan elemen lazy. Tool hanya **melayari pautan** — "
-        "tidak mengisi/menghantar borang, tidak menekan butang yang mengubah data, tidak log masuk "
-        "dengan akaun sebenar, dan tidak mengubah fail projek."
+        "tidak mengisi/menghantar borang, tidak menekan butang yang mengubah data, dan tidak log masuk "
+        "dengan akaun sebenar (kecuali peranan ujian khas di bawah)."
     )
+    if multi_role:
+        lines.append(
+            "3. **Peranan diuji (--roles):** setiap peranan di-crawl dalam konteks pelayar berasingan "
+            "(storage_state Playwright) — "
+            + ", ".join(f"**{r['label']}** (`{r['key']}`)" for r in role_rows)
+            + ". Untuk peranan `free`/`paid`, tool mendaftar **satu akaun ujian baharu** melalui borang "
+            "pendaftaran aplikasi, kemudian (jika `paid`) menaik taraf akaun itu melalui aliran "
+            "pembayaran **sandbox** aplikasi (cth. ToyyibPay `dev.toyyibpay.com`). Akaun ujian ini "
+            "ialah satu-satunya data yang diubah dalam audit ini."
+        )
     lines.append(
-        "3. **AI visual check:** setiap tangkapan skrin dinilai oleh model vision DeepSeek "
+        "4. **AI visual check:** setiap tangkapan skrin dinilai oleh model vision DeepSeek "
         f"(`{model}`) seperti pengguna manusia. Prompt menetapkan supaya AI **tidak** menganggap reka bentuk "
         "sengaja, empty state, atau ciri yang tiada sebagai pepijat — hanya kerosakan yang benar-benar "
         "kelihatan (halaman ralat, halaman kosong, teks bertindih/terpotong, imej rosak, kontras tidak "
         "boleh dibaca, susun atur pecah)."
     )
     lines.append(
-        "4. **Bukan ujian fungsi mendalam:** aliran seperti pendaftaran, pembayaran, muat naik fail, "
-        "atau halaman di belakang log masuk tidak diuji kerana ia mengubah data / memerlukan akaun. "
-        "Senarai halaman terhad kepada pautan yang ditemui (lihat `--max-pages`)."
+        "5. **Bukan ujian fungsi mendalam:** aliran seperti muat naik fail, semakan e-mel, atau kuiz "
+        "interaktif tidak diuji secara terperinci. Senarai halaman terhad kepada pautan yang ditemui "
+        "(lihat `--max-pages`)."
     )
     lines.append(
-        "5. **Had AI:** penilaian visual AI boleh tersilap anggap. Setiap dapatan di bawah adalah "
+        "6. **Had AI:** penilaian visual AI boleh tersilap anggap. Setiap dapatan di bawah adalah "
         "**disyaki**, bukan pengesahan muktamad — Tuan perlu semak bukti skrin dahulu."
     )
     lines.append("")
@@ -495,6 +554,7 @@ def run_qa_audit(
     use_ai: bool | None = None,
     keep_docker: bool | None = None,
     wait_seconds: int | None = None,
+    roles: list[str] | None = None,
     progress=None,
 ) -> dict:
     """Jalankan Fasa 8 penuh. Returns dict hasil (ok, report_path, pages, error, cleanup...)."""
@@ -604,6 +664,15 @@ def run_qa_audit(
         result["base_url"] = chosen_url
         say(f"[Fasa 8] Pelayan sedia: {chosen_url} (HTTP {status})")
 
+        role_keys = [k for k in (roles or ["guest"]) if k in ROLE_LABELS] or ["guest"]
+        role_specs, role_notes = prepare_role_sessions(
+            chosen_url, evidence_dir, role_keys, progress=say
+        )
+        result["role_notes"] = role_notes
+        say(
+            "[Fasa 8] Peranan: "
+            + ", ".join(f"{s['label']} ({s['key']})" for s in role_specs)
+        )
         pages = audit_site(
             chosen_url,
             screenshots_dir,
@@ -611,6 +680,7 @@ def run_qa_audit(
             use_ai=use_ai,
             settings=settings,
             progress=say,
+            roles=role_specs,
         )
         result["pages"] = pages
         if not pages:
@@ -669,6 +739,13 @@ def voice_summary(result: dict) -> str:
         f"Baik Tuan, Fasa 8 selesai. Saya uji {counts['total']} halaman dalam Docker: "
         f"{counts['ok']} OK, {counts['warning']} perlu semakan, {counts['broken']} disyaki rosak."
     ]
+    role_rows = _counts_by_role(pages)
+    if len(role_rows) > 1 or (role_rows and role_rows[0]["key"] != "guest"):
+        parts.append(
+            "Peranan: "
+            + ", ".join(f"{r['label']} {r['total']} halaman ({r['broken']} rosak)" for r in role_rows)
+            + "."
+        )
     if counts["unknown"]:
         parts.append(f"{counts['unknown']} halaman tidak dinilai AI.")
     top_finding = next(
@@ -717,6 +794,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--no-ai", action="store_true", help="Matikan semakan visual AI (DOM/telemetry sahaja).")
     parser.add_argument("--keep-docker", action="store_true", help="Jangan bersihkan Docker selepas audit.")
     parser.add_argument("--wait-seconds", type=int, default=None, help="Had masa menunggu pelayan sedia.")
+    parser.add_argument(
+        "--roles",
+        default=None,
+        help="Peranan untuk diaudit, dipisah koma: guest (lalai), free, paid. "
+        "free/paid mendaftar satu akaun ujian baharu; paid menaik tarafnya melalui pembayaran sandbox.",
+    )
     parser.add_argument("--quiet", action="store_true", help="Kurangkan cetakan kemajuan.")
     args = parser.parse_args(argv)
 
@@ -740,6 +823,7 @@ def main(argv: list[str] | None = None) -> int:
         use_ai=False if args.no_ai else None,
         keep_docker=True if args.keep_docker else None,
         wait_seconds=args.wait_seconds,
+        roles=parse_roles(args.roles),
         progress=None if args.quiet else (lambda msg: print(msg, flush=True)),
     )
     print("\n" + voice_summary(result))

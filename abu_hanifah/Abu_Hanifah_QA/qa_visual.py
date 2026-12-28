@@ -117,16 +117,27 @@ def is_crawlable(url: str, base_url: str) -> bool:
 
 
 def discover_sitemap_urls(base_url: str, limit: int = 40) -> list[str]:
-    """Ambil URL halaman daripada /sitemap.xml jika ada (read-only)."""
+    """Ambil URL halaman daripada /sitemap.xml jika ada (read-only).
+
+    URL sitemap yang ditulis dengan domain produksi (cth `https://domain.com/promo`) tetapi
+    audit dijalankan pada host lain (cth `http://localhost`) akan dipetakan ke origin `base_url`
+    supaya halaman statik penting (cth `/promo`) tetap ditemui.
+    """
     try:
         resp = requests.get(urljoin(base_url.rstrip("/") + "/", "sitemap.xml"), timeout=8)
     except requests.RequestException:
         return []
     if resp.status_code != 200:
         return []
+    base = urlparse(base_url)
     out: list[str] = []
     for loc in re.findall(r"<loc>\s*([^<\s]+)\s*</loc>", resp.text):
         u = normalize_url(loc)
+        if not u:
+            continue
+        parsed = urlparse(u)
+        if parsed.netloc.lower() != base.netloc.lower():
+            u = normalize_url(urlunparse((base.scheme or "http", base.netloc, parsed.path or "/", "", "", "")))
         if u and is_crawlable(u, base_url) and u not in out:
             out.append(u)
         if len(out) >= limit:
@@ -481,7 +492,9 @@ def _slug(url: str) -> str:
     return slug[:48] or "page"
 
 
-def capture_page(context, url: str, index: int, screenshots_dir: Path, timeout_ms: int = 25000) -> dict:
+def capture_page(
+    context, url: str, index: int, screenshots_dir: Path, timeout_ms: int = 25000, shot_prefix: str = ""
+) -> dict:
     """Buka satu halaman (read-only), simpan tangkapan skrin + kumpul telemetri."""
     started = time.time()
     console_errors: list[str] = []
@@ -555,7 +568,7 @@ def capture_page(context, url: str, index: int, screenshots_dir: Path, timeout_m
         result["metrics"] = metrics
         result["title"] = metrics.get("title") or page.title() or ""
         result["final_url"] = page.url
-        shot_name = f"{index:02d}_{_slug(result['final_url'])}.png"
+        shot_name = f"{shot_prefix}{index:02d}_{_slug(result['final_url'])}.png"
         shot_path = screenshots_dir / shot_name
         page.screenshot(path=str(shot_path), full_page=True)
         result["screenshot"] = f".qa_audit/screenshots/{shot_name}"
@@ -571,6 +584,80 @@ def capture_page(context, url: str, index: int, screenshots_dir: Path, timeout_m
     return result
 
 
+def _crawl_role(
+    browser,
+    base_url: str,
+    screenshots_dir: Path,
+    role: dict,
+    hard_cap: int,
+    timeout_ms: int,
+    progress=None,
+) -> list[dict]:
+    """Crawl satu peranan (guest / user biasa / user berbayar) dalam konteks berasingan."""
+    start = normalize_url(base_url)
+    if not start:
+        return []
+    role_key = str(role.get("key") or "guest")
+    role_label = str(role.get("label") or role_key)
+    shot_prefix = f"{role_key}_"
+    results: list[dict] = []
+
+    context_kwargs = {"viewport": VIEWPORT, "locale": "ms-MY", "ignore_https_errors": True}
+    state_path = role.get("storage_state")
+    if state_path:
+        context_kwargs["storage_state"] = str(state_path)
+    context = browser.new_context(**context_kwargs)
+    try:
+        queue: list[tuple[str, int]] = [(start, 0)]
+        queued: set[str] = {start}
+        visited: set[str] = set()
+        for sitemap_url in discover_sitemap_urls(base_url):
+            if sitemap_url not in queued and len(queued) < hard_cap * 2:
+                queued.add(sitemap_url)
+                queue.append((sitemap_url, 1))
+
+        while queue and len(results) < hard_cap:
+            url, depth = queue.pop(0)
+            if url in visited:
+                continue
+            visited.add(url)
+            result = capture_page(
+                context, url, len(results) + 1, screenshots_dir, timeout_ms, shot_prefix=shot_prefix
+            )
+            result["role"] = role_key
+            result["role_label"] = role_label
+            results.append(result)
+            if progress:
+                preview = result.get("metrics", {}).get("h1") or [result.get("title") or ""]
+                label = (preview[0] if preview else "").strip()[:50]
+                progress(
+                    f"[Fasa 8] [{role_key}] ({len(results)}/{hard_cap}) {url} "
+                    f"-> HTTP {result.get('http_status')} {('| ' + label) if label else ''}"
+                    + (f" | RALAT: {result['error'][:80]}" if result.get("error") else "")
+                )
+            final_norm = normalize_url(result.get("final_url") or "")
+            if final_norm:
+                visited.add(final_norm)
+            if depth < 2:
+                for link in (result.get("metrics") or {}).get("links") or []:
+                    cand = normalize_url(urljoin(result.get("final_url") or url, link))
+                    if (
+                        cand
+                        and cand not in queued
+                        and cand not in visited
+                        and is_crawlable(cand, base_url)
+                        and len(queued) < hard_cap * 3
+                    ):
+                        queued.add(cand)
+                        queue.append((cand, depth + 1))
+    finally:
+        try:
+            context.close()
+        except Exception:  # noqa: BLE001
+            pass
+    return results
+
+
 def audit_site(
     base_url: str,
     screenshots_dir: Path,
@@ -579,8 +666,13 @@ def audit_site(
     use_ai: bool = True,
     settings=None,
     progress=None,
+    roles: list[dict] | None = None,
 ) -> list[dict]:
-    """Crawl halaman UI dari URL asas (same-origin, read-only), tangkap skrin & nilai AI."""
+    """Crawl halaman UI dari URL asas (same-origin), tangkap skrin & nilai AI.
+
+    `roles` (pilihan): senarai peranan, setiap satu `{"key", "label", "storage_state"}`.
+    Jika tiada, audit dijalankan sebagai pelawat (guest) tanpa log masuk seperti biasa.
+    """
     screenshots_dir = Path(screenshots_dir)
     screenshots_dir.mkdir(parents=True, exist_ok=True)
     # Buang tangkapan skrin lama supaya bukti dalam laporan sentiasa sepadan dengan audit ini.
@@ -591,57 +683,21 @@ def audit_site(
             pass
     from playwright.sync_api import sync_playwright
 
-    results: list[dict] = []
     hard_cap = MAX_HARD_PAGES if max_pages <= 0 else min(max_pages, MAX_HARD_PAGES)
-    start = normalize_url(base_url)
-    if not start:
+    if not normalize_url(base_url):
         return []
+    role_specs = [r for r in (roles or []) if isinstance(r, dict)] or [{"key": "guest", "label": "Pelawat"}]
+    results: list[dict] = []
 
     with sync_playwright() as p:
         browser = _launch_browser(p)
         try:
-            context = browser.new_context(
-                viewport=VIEWPORT, locale="ms-MY", ignore_https_errors=True
-            )
-            queue: list[tuple[str, int]] = [(start, 0)]
-            queued: set[str] = {start}
-            visited: set[str] = set()
-            for sitemap_url in discover_sitemap_urls(base_url):
-                if sitemap_url not in queued and len(queued) < hard_cap * 2:
-                    queued.add(sitemap_url)
-                    queue.append((sitemap_url, 1))
-
-            while queue and len(results) < hard_cap:
-                url, depth = queue.pop(0)
-                if url in visited:
-                    continue
-                visited.add(url)
-                result = capture_page(context, url, len(results) + 1, screenshots_dir, timeout_ms)
-                results.append(result)
-                if progress:
-                    preview = result.get("metrics", {}).get("h1") or [result.get("title") or ""]
-                    label = (preview[0] if preview else "").strip()[:50]
-                    progress(
-                        f"[Fasa 8] ({len(results)}/{hard_cap}) {url} "
-                        f"-> HTTP {result.get('http_status')} {('| ' + label) if label else ''}"
-                        + (f" | RALAT: {result['error'][:80]}" if result.get("error") else "")
-                    )
-                final_norm = normalize_url(result.get("final_url") or "")
-                if final_norm:
-                    visited.add(final_norm)
-                if depth < 2:
-                    for link in (result.get("metrics") or {}).get("links") or []:
-                        cand = normalize_url(urljoin(result.get("final_url") or url, link))
-                        if (
-                            cand
-                            and cand not in queued
-                            and cand not in visited
-                            and is_crawlable(cand, base_url)
-                            and len(queued) < hard_cap * 3
-                        ):
-                            queued.add(cand)
-                            queue.append((cand, depth + 1))
-            context.close()
+            for role in role_specs:
+                if progress and len(role_specs) > 1:
+                    progress(f"[Fasa 8] === Peranan: {role.get('label') or role.get('key')} ===")
+                results.extend(
+                    _crawl_role(browser, base_url, screenshots_dir, role, hard_cap, timeout_ms, progress)
+                )
         finally:
             browser.close()
 
@@ -649,7 +705,8 @@ def audit_site(
     for result in results:
         if progress:
             progress(
-                f"[Fasa 8] Semakan visual AI untuk {result.get('final_url') or result.get('url')}..."
+                f"[Fasa 8] Semakan visual AI untuk {result.get('final_url') or result.get('url')}"
+                f" [{result.get('role', 'guest')}]..."
             )
         result["ai"] = evaluate_page_visual(result, settings, use_ai=use_ai)
     return results

@@ -28,6 +28,11 @@ Dokumentasi: `abu_hanifah\Abu_Hanifah_QA\README.md`
    atau ciri yang belum ada sebagai pepijat (kurangkan false positive).
 4. **Playwright read-only.** Jangan hantar borang, jangan klik butang yang mengubah data, jangan log
    masuk dengan akaun sebenar. Hanya navigasi + tangkapan skrin + telemetri DOM.
+   **Pengecualian (bila diminta `--roles`):** untuk peranan `free`/`paid`, tool mendaftar **satu akaun
+   ujian baharu** melalui borang `/register` dan (untuk `paid`) menaik tarafnya melalui aliran
+   **pembayaran sandbox** aplikasi (cth. ToyyibPay `dev.toyyibpay.com`). Jika pengguna minta
+   "jalankan sebagai pelawat, user biasa dan user berbayar", jalankan dengan `--roles guest,free,paid`.
+   Jangan guna kunci pembayaran produksi — hanya kunci sandbox.
 5. **Bersihkan Docker selepas laporan berjaya.** `docker compose down -v --rmi local --remove-orphans`,
    buang imej baharu, `docker image prune -f`, `docker builder prune -f`, dan hentikan Docker Desktop
    jika tool itu sendiri yang menghidupkannya.
@@ -64,6 +69,7 @@ Dokumentasi: `abu_hanifah\Abu_Hanifah_QA\README.md`
 | `--no-ai` | DOM/telemetri sahaja (tanpa AI visual) |
 | `--keep-docker` | Jangan bersihkan Docker (debug) |
 | `--wait-seconds N` | Had masa menunggu pelayan sedia |
+| `--roles guest,free,paid` | Peranan untuk diaudit (lalai `guest`). `free` daftar akaun ujian baharu; `paid` naik taraf melalui pembayaran sandbox (ToyyibPay). Bukan read-only — akaun ujian sahaja diubah |
 
 Tetapan `.env` dalam `Abu_Hanifah_QA` (lihat `.env.example`): `DEEPSEEK_API_KEY`, `DEEPSEEK_API_BASE`,
 `DEEPSEEK_MODEL`, `QA_VISION_MODEL`, `QA_PROJECT`, `QA_MAX_PAGES`, `QA_BASE_URL`, `QA_COMPOSE_FILE`,

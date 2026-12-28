@@ -318,6 +318,82 @@ class TestVisualVerdictAndReport(unittest.TestCase):
         self.assertIn("Tiada kod projek diubah", text)
 
 
+class TestRoles(unittest.TestCase):
+    def test_parse_roles_defaults_and_filter(self) -> None:
+        import qa_roles
+
+        self.assertEqual(qa_roles.parse_roles(None), ["guest"])
+        self.assertEqual(qa_roles.parse_roles(""), ["guest"])
+        self.assertEqual(qa_roles.parse_roles("guest,free,paid"), ["guest", "free", "paid"])
+        self.assertEqual(qa_roles.parse_roles("free, paid"), ["free", "paid"])
+        self.assertEqual(qa_roles.parse_roles("admin,paid,hantu"), ["paid"])
+        self.assertEqual(qa_roles.parse_roles("guest,guest"), ["guest"])
+
+    def test_role_spec_labels(self) -> None:
+        import qa_roles
+
+        self.assertIsNone(qa_roles.role_spec("guest")["storage_state"])
+        paid = qa_roles.role_spec("paid", Path(".qa_audit/roles/paid_state.json"))
+        self.assertEqual(paid["key"], "paid")
+        self.assertIn("Berbayar", paid["label"])
+        self.assertTrue(paid["storage_state"].endswith("paid_state.json"))
+
+    def test_prepare_role_sessions_guest_only_is_read_only(self) -> None:
+        import qa_roles
+
+        with tempfile.TemporaryDirectory() as td:
+            specs, notes = qa_roles.prepare_role_sessions("http://localhost", td, ["guest"])
+            self.assertEqual([s["key"] for s in specs], ["guest"])
+            self.assertEqual(notes, [])
+            self.assertFalse((Path(td) / "roles").exists())
+
+    def test_prepare_role_sessions_ignores_unknown_roles(self) -> None:
+        import qa_roles
+
+        with tempfile.TemporaryDirectory() as td:
+            specs, notes = qa_roles.prepare_role_sessions("http://localhost", td, ["hantu"])
+            self.assertEqual([s["key"] for s in specs], ["guest"])
+            self.assertEqual(notes, [])
+
+    def test_prepare_role_sessions_notes_when_register_fails(self) -> None:
+        import qa_roles
+
+        with tempfile.TemporaryDirectory() as td:
+            fake_pw = MagicMock()
+            with patch.dict("sys.modules", {"playwright": MagicMock(), "playwright.sync_api": fake_pw}):
+                with patch.object(qa_roles, "_register_free_user", return_value=False):
+                    specs, notes = qa_roles.prepare_role_sessions("http://localhost", td, ["guest", "paid"])
+            self.assertEqual([s["key"] for s in specs], ["guest"])
+            self.assertTrue(any("gagal" in n.lower() for n in notes))
+            meta = (Path(td) / "roles" / "role_meta.json").read_text(encoding="utf-8")
+            self.assertIn("qa.fasa8.", meta)
+
+    def test_report_lists_roles_and_counts_per_role(self) -> None:
+        guest_page = _page(1, "ok")
+        guest_page["role"] = "guest"
+        guest_page["role_label"] = "Pelawat (tanpa log masuk)"
+        paid_page = _page(2, "broken", [
+            {"severity": "blocking", "title": "Panel langganan kosong", "evidence": "-", "confidence": 90}
+        ])
+        paid_page["role"] = "paid"
+        paid_page["role_label"] = "User Berbayar (selepas ToyyibPay sandbox)"
+        result = _result([guest_page, paid_page])
+        result["role_notes"] = ["ToyyibPay sandbox: Langganan aktif selepas pembayaran sandbox (billcode abc)."]
+        report = qa_audit.build_report(result)
+        self.assertIn("Peranan diuji:", report)
+        self.assertIn("User Berbayar (selepas ToyyibPay sandbox) (paid): 1 halaman", report)
+        self.assertIn("| # | Peranan | Halaman |", report)
+        self.assertIn("Catatan peranan ujian:", report)
+        self.assertIn("billcode abc", report)
+        self.assertIn("[User Berbayar (selepas ToyyibPay sandbox)]", report)
+        self.assertIn("Peranan diuji (--roles)", report)
+
+    def test_report_guest_only_keeps_original_columns(self) -> None:
+        report = qa_audit.build_report(_result([_page(1), _page(2)]))
+        self.assertIn("| # | Halaman | URL |", report)
+        self.assertNotIn("Peranan diuji", report)
+
+
 class TestRunAuditOrchestration(unittest.TestCase):
     def test_docker_failure_cleans_up_and_writes_no_report(self) -> None:
         with tempfile.TemporaryDirectory() as td:

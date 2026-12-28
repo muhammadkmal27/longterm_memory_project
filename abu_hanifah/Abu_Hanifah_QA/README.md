@@ -112,6 +112,31 @@ python qa_audit.py --project "C:\path\projek" --keep-docker
 | `--keep-docker` | Jangan bersihkan Docker selepas audit (untuk debug) |
 | `--wait-seconds N` | Had masa menunggu pelayan sedia (lalai 180s) |
 | `--quiet` | Kurangkan cetakan kemajuan |
+| `--roles guest,free,paid` | Peranan untuk diaudit (lalai `guest` sahaja). Lihat bahagian **Peranan (Roles)** di bawah |
+
+---
+
+## 👥 Peranan (Roles) — Guest / User Biasa / User Berbayar
+
+Dengan `--roles`, Fasa 8 mengaudit aplikasi sebagai **beberapa peranan** dalam konteks pelayar
+berasingan (Playwright `storage_state` disimpan dalam `.qa_audit/roles/`):
+
+| Kunci | Maksud | Apa yang berlaku |
+| :--- | :--- | :--- |
+| `guest` | Pelawat tanpa log masuk | Crawl biasa (read-only), sama seperti mod lalai |
+| `free` | User biasa (akaun percuma) | Tool **mendaftar satu akaun ujian baharu** melalui borang `/register` (Turnstile diuji guna site key ujian Cloudflare), kemudian crawl sebagai akaun itu |
+| `paid` | User berbayar | Akaun ujian yang sama dinaik taraf melalui aliran **pembayaran sandbox** aplikasi (cth. `/promo` → ToyyibPay `dev.toyyibpay.com`), kemudian crawl sebagai akaun berbayar |
+
+```powershell
+# Audit 3 peranan (pelawat, user biasa, user berbayar)
+python qa_audit.py --project "C:\path\ke\projek" --roles guest,free,paid --max-pages 12
+```
+
+> ⚠️ **Bukan read-only bila `--roles` mengandungi `free`/`paid`:** tool mencipta akaun ujian dan
+> (untuk `paid`) menyelesaikan pembayaran sandbox. Kod/DB projek **tidak** diubah secara langsung
+> dan tiada pepijat dibaiki. Jika pendaftaran/pembayaran sandbox gagal, peranan itu dilangkau dan
+> sebabnya dicatat dalam laporan (`Catatan peranan ujian`). Untuk `paid`, sediakan kunci **sandbox**
+> (jangan guna kunci produksi) dalam env aplikasi yang dijalankan Docker itu.
 
 ---
 
@@ -179,7 +204,8 @@ docker desktop stop      # hanya jika tool ini yang menghidupkan Docker Desktop
 | :--- | :--- |
 | [`qa_audit.py`](qa_audit.py) | Pencetus arahan, orkestrasi, penjana laporan `ai_assisted_qa.md`, ringkasan, CLI |
 | [`qa_docker.py`](qa_docker.py) | Cari projek/compose, teka URL, Docker Desktop, `compose_up`, `cleanup_docker` |
-| [`qa_visual.py`](qa_visual.py) | Playwright capture (read-only), crawl halaman, prompt visual AI, `parse_ai_verdict` |
+| [`qa_visual.py`](qa_visual.py) | Playwright capture (read-only), crawl halaman (per peranan), prompt visual AI, `parse_ai_verdict` |
+| [`qa_roles.py`](qa_roles.py) | Sesi peranan ujian: pendaftaran akaun percuma + naik taraf pembayaran sandbox (ToyyibPay), simpan `storage_state` |
 | [`qa_config.py`](qa_config.py) | Muat tetapan standalone daripada OS env + `Abu_Hanifah_QA/.env` |
 | [`test_qa_audit.py`](test_qa_audit.py) | Ujian unit (pencetus, projek, compose, verdict AI, laporan, pembersihan Docker) |
 | `MULA_FASA8.bat` | Pelancar satu klik |

@@ -11,6 +11,7 @@ rem
 rem  Contoh:
 rem    MULA_FASA8.bat --project "C:\path\ke\projek"
 rem    MULA_FASA8.bat --project "C:\path\ke\projek" --max-pages 25
+rem    MULA_FASA8.bat --project "C:\path\ke\projek" --roles guest,free,paid
 rem    MULA_FASA8.bat --project "C:\path\ke\projek" --no-ai
 rem ============================================================
 
