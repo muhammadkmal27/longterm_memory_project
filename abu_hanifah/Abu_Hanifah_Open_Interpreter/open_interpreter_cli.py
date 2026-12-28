@@ -15,6 +15,10 @@ import tempfile
 
 CLI_DEFAULT_TIMEOUT = 240
 CLI_HARNESS = "deepseek-tui"
+# Semua output CLI (termasuk cua-driver: screenshot, state, script) mesti kekal
+# dalam folder Abu_Hanifah_Open_Interpreter — bukan workspace root / folder projek lain.
+APP_DIR = Path(__file__).resolve().parent
+CUA_OUTPUT_DIR = APP_DIR / "cua"
 _CLI_CACHE: dict[str, str | None] = {}
 
 
@@ -163,8 +167,15 @@ def run_cli_task(
     env = os.environ.copy()
     env["DEEPSEEK_API_KEY"] = api_key
     env.setdefault("PYTHONIOENCODING", "utf-8")
+    env["ABU_HANIFAH_CUA_DIR"] = str(CUA_OUTPUT_DIR)
 
-    workdir = str(getattr(settings, "workspace_root", "") or os.getcwd())
+    # Jalankan CLI di dalam folder Abu_Hanifah_Open_Interpreter (bukan workspace root)
+    # supaya sebarang fail relatif cua (script/screenshot/dump) kekal di dalam folder ini.
+    try:
+        CUA_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        pass
+    workdir = str(APP_DIR)
 
     out_file = ""
     try:

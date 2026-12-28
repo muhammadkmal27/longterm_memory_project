@@ -89,6 +89,11 @@ class TestOpenInterpreterCliHelper(unittest.TestCase):
         kwargs = run_mock.call_args.kwargs
         self.assertEqual(kwargs["input"], "buat sesuatu")
         self.assertEqual(kwargs["env"]["DEEPSEEK_API_KEY"], "sk-test")
+        # CLI mesti berjalan dalam folder Abu_Hanifah_Open_Interpreter (bukan workspace root)
+        self.assertEqual(Path(kwargs["cwd"]).resolve(), oic.APP_DIR)
+        self.assertEqual(Path(kwargs["env"]["ABU_HANIFAH_CUA_DIR"]), oic.CUA_OUTPUT_DIR)
+        self.assertEqual(oic.CUA_OUTPUT_DIR.parent, oic.APP_DIR)
+        self.assertEqual(oic.CUA_OUTPUT_DIR.name, "cua")
 
     def test_run_cli_task_reports_missing_key_and_cli(self) -> None:
         ok, msg = oic.run_cli_task("x", SimpleNamespace(deepseek_api_key=""))

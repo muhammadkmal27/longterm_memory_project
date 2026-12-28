@@ -370,6 +370,15 @@ Penyediaan fail `docker-compose.prod.yml` untuk tujuan deployment serta konfigur
 
 Membina fail pengujian k6 untuk menguji ketahanan dan prestasi sistem di bawah bebanan tinggi. Sebelum dijalankan, persekitaran pembangunan (_development server_) dimatikan dan aplikasi dijalankan sepenuhnya di dalam bekas (_container_) Docker produksi terlebih dahulu. Fail ralat binaan Docker wajib dibetulkan sehingga berjaya sebelum pengujian bebanan boleh diteruskan.
 
-### 🤖 Fasa 8: Ujian Automasi E2E (Playwright)
+### 🤖 Fasa 8: AI-Assisted QA & Visual Audit (Playwright + AI Visual Check)
 
-Memasang dan mengkonfigurasi kerangka kerja Playwright di dalam projek frontend (seperti Next.js) menggunakan TypeScript. Fasa ini melibatkan pembinaan skrip ujian E2E yang menyeluruh untuk menyimulasikan tingkah laku pengguna sebenar, menguji aliran kritikal aplikasi, dan memastikan persekitaran web selamat daripada regresi (regression). Ia mesti dilaksanakan secara berterusan sehingga semua ujian disahkan berfungsi dengan baik.
+Menjalankan audit kualiti (QA) automatik yang **read-only** terhadap projek melalui Playwright + semakan visual AI (DeepSeek vision), di dalam persekitaran **Docker production-like**:
+
+- **Arahan pemicu:** *"Abu Hanifah jalankan fasa 8"* atau *"Abu Hanifah jalankan fasa 8 pada projek `<nama>`"*.
+- **Tiada pembaikan automatik:** tool hanya menulis laporan `ai_assisted_qa.md` di root projek (berserta tangkapan skrin dalam `.qa_audit/screenshots/`). Kod projek **tidak diubah**; pengguna menyemak dapatan dahulu sebelum membaiki.
+- **Docker wajib:** projek dihidupkan melalui `docker compose up -d --build` (utamakan `docker-compose.prod.yml`). Tiada fallback kepada `npm run dev` / `php artisan serve`; jika Docker gagal, audit berhenti dan ralat dilaporkan.
+- **Playwright headless:** melayari halaman UI yang ditemui (crawl pautan same-origin + `sitemap.xml`), mengambil tangkapan skrin penuh, dan mengumpul telemetri DOM (HTTP, ralat konsol, permintaan gagal, imej rosak, overflow).
+- **AI visual check:** setiap tangkapan skrin dinilai seperti pengguna manusia — hanya kerosakan yang benar-benar kelihatan dilaporkan (elak tersalah anggap reka bentuk sengaja sebagai pepijat).
+- **Pembersihan Docker:** selepas laporan siap, kesan run Docker (container, volume, imej baharu, build cache) dipadam, dan Docker Desktop dihentikan jika tool yang menghidupkannya.
+
+Laluan tool (feature utama, standalone): `abu_hanifah\Abu_Hanifah_QA\qa_audit.py` (arahan lengkap: `abu_hanifah\Abu_Hanifah_QA\README.md` / skill `abu_hanifah\skills\fasa8-ai-assisted-qa.md`).

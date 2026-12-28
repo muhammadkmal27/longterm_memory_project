@@ -106,7 +106,7 @@ def build_live_config(
     recent_ctx = memory.load_memory_context()[:2800]
     skill_urls = build_skill_url_hint(memory)
     sys_prompt = (
-        build_system_prompt(settings, f"{mem_brief}\n{recent_ctx}")[:5600]
+        build_system_prompt(settings, f"{mem_brief}\n{recent_ctx}")[:6400]
         + (
             "\n\nURL SKILL TUAN (guna TEPAT seperti ini, jangan teka sendiri):\n" + skill_urls
             if skill_urls else ""

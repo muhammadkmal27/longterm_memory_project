@@ -9,7 +9,7 @@ import numpy as np
 
 from agent_brain import AgentBrain, clean_text_for_tts
 from antigravity_bridge import AntigravityBridge
-from config import Settings, build_system_prompt, load_settings
+from config import BASE_DIR, Settings, build_system_prompt, load_settings
 from persistent_memory import MemoryManager, sanitize_memory_text
 from audio_capture import consume_space_press
 from voice_io import detect_wake_word, record_until_silence
@@ -50,6 +50,9 @@ class TestVoiceAssistantModules(unittest.TestCase):
             self.assertIn("DILARANG SAMA SEKALI", prompt)
             self.assertNotIn("Anda pasti mahu saya padam", prompt)
             self.assertIn("Nota memori ujian", prompt)
+            # Peraturan output cua: hanya dalam Abu_Hanifah_Open_Interpreter\cua
+            self.assertIn("OUTPUT CUA", prompt)
+            self.assertIn(str(BASE_DIR / "cua"), prompt)
             strict_cfg = cfg.__class__(**{**cfg.__dict__, "require_destructive_confirmation": True})
             self.assertIn("Anda pasti mahu saya padam", build_system_prompt(strict_cfg, ""))
 

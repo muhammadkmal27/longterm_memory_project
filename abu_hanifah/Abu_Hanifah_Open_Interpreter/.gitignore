@@ -20,3 +20,6 @@ __pycache__/
 logs/
 models/
 snapshots/
+
+# Output cua-driver (Abu Hanifah Live) - screenshot/state/script
+cua/

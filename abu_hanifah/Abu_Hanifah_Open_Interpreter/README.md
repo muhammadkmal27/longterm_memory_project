@@ -560,6 +560,18 @@ Contoh arahan suara yang kini boleh dikendalikan melalui kombinasi ini:
 - *"Skrol ke bawah dalam Chrome"* → `agent-browser scroll` atau CLI (bukan sentiasa Page Down)
 - *"Buka Notepad dan taip ayat ini"* → cua-driver (aplikasi natif) atau `pyautogui`/Win32 API
 
+**Lokasi output cua (WAJIB):** semua fail yang dihasilkan cua-driver oleh Abu Hanifah Live —
+screenshot, state JSON, accessibility tree, log, dan script bantuan `.cua_*.py` — disimpan dalam
+`Abu_Hanifah_Open_Interpreter\cua\`, **bukan** di workspace root atau folder projek lain.
+Perlaksanaan:
+- `config.CUA_OUTPUT_DIR = BASE_DIR / "cua"` dan peraturan dalam `build_system_prompt()` mengarahkan
+  AI menyimpan setiap output cua di folder itu (contoh `cua-driver call get_desktop_state '{"screenshot_out_file": "...\\cua\\skrin.png"}'`).
+- `open_interpreter_cli.run_cli_task()` menjalankan CLI dengan `cwd = Abu_Hanifah_Open_Interpreter`
+  (dan env `ABU_HANIFAH_CUA_DIR`), jadi fail relatif cua kekal di dalam folder ini.
+- `main.py` memanggil `os.chdir(BASE_DIR)` semasa permulaan, jadi mod suara/WebRTC/teks juga bermula di
+  folder Abu Hanifah Live.
+- Folder `cua/` di-`.gitignore` (screenshot/state tidak di-commit).
+
 **Pengesahan sebenar (20 Dis 2026):**
 - `interpreter --version` → `interpreter 0.0.71`
 - `agent-browser open example.com` + `snapshot -i` → `- link "Learn more" [ref=e1]` lalu `close`

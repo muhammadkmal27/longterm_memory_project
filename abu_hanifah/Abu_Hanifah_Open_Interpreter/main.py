@@ -1,12 +1,13 @@
 """Main entrypoint for Abu Hanifah Open Interpreter Voice Assistant (Windows)."""
 
 import argparse
+import os
 import shutil
 import sys
 
 from agent_brain import AgentBrain
 from antigravity_bridge import AntigravityBridge
-from config import Settings, load_settings
+from config import BASE_DIR, Settings, load_settings
 from persistent_memory import MemoryManager
 from voice_io import VoiceEngine, consume_space_press, record_until_silence
 from audio_capture import drain_key_buffer, play_ready_beep
@@ -178,6 +179,12 @@ def run_voice_mode(
 
 
 def main() -> int:
+    # Pastikan process sentiasa bermula di folder Abu_Hanifah_Open_Interpreter supaya
+    # sebarang fail relatif (termasuk output cua) tidak tertulis di folder lain.
+    try:
+        os.chdir(BASE_DIR)
+    except OSError:
+        pass
     parser = argparse.ArgumentParser(description="Abu Hanifah Voice Desktop Assistant")
     parser.add_argument("--check", action="store_true", help="Semak persekitaran & audio")
     parser.add_argument("--text", action="store_true", help="Jalankan dalam mod teks")

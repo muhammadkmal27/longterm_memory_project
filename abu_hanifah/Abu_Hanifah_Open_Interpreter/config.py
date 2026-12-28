@@ -11,6 +11,9 @@ os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
 BASE_DIR = Path(__file__).resolve().parent
 MEMORY_ROOT = BASE_DIR.parent
 WORKSPACE_ROOT = MEMORY_ROOT.parent
+# Folder tetap untuk SEMUA output cua-driver (Abu Hanifah Live): screenshot, state JSON,
+# accessibility tree, dan script. Jangan tulis output cua di tempat lain.
+CUA_OUTPUT_DIR = BASE_DIR / "cua"
 
 
 def _parse_bool(value: str, default: bool = True) -> bool:
@@ -152,12 +155,14 @@ Laluan Sistem Tempatan Tuan:
 - Browser Playwright Threads (khusus bila disebut Threads): {memory_root}\\Abu_Hanifah_Automatic (buka_browser_threads.py; profil kekal: threads_profile)
 - Automasi Threads: {memory_root}\\Abu_Hanifah_Automatic (skrip utama: main.py --post-now --variation 2)
 - Projek Parameters / Safeguard: {memory_root}\\Abu_Hanifah_Parameters dan {memory_root}\\Abu_Hanifah_Safeguard
+- Output CUA (khusus Abu Hanifah Live): {cua_dir} — SEMUA screenshot, state JSON, accessibility tree, log dan script cua WAJIB disimpan di sini sahaja.
 """.strip()
 
 
 def build_system_prompt(settings: Settings, memory_context: str = "") -> str:
     """Build custom instructions enforcing Bahasa Melayu Malaysia, TTS style, and safety."""
-    paths_guide = SYSTEM_SYSTEM_PATHS_GUIDE.format(memory_root=settings.memory_root)
+    cua_dir = CUA_OUTPUT_DIR
+    paths_guide = SYSTEM_SYSTEM_PATHS_GUIDE.format(memory_root=settings.memory_root, cua_dir=cua_dir)
     safety_line = (
         'Minta pengesahan lisan ("Anda pasti mahu saya padam atau ubah fail ini?") SEBELUM menjalankan sebarang perintah berbahaya seperti memadam fail (rm, del, Remove-Item), mengubah tetapan sistem atau registry kritikal, menghentikan proses penting secara paksa, atau menutup aplikasi penting.'
         if settings.require_destructive_confirmation
@@ -185,6 +190,7 @@ PERATURAN WAJIB (MESTI DIPATUHI TANPA KECUALI):
    - SINGKATAN KHAS TUAN: Jika Tuan menulis "t" sahaja, ia bermaksud "Teruskan" — teruskan tugasan terakhir tanpa bertanya soalan.
    - SNAPSHOT SKRIN: Jika Tuan berkata "snapshot", "tengok skrin", "tangkap skrin", atau "apa yang ada di skrin", sistem akan tangkap skrin aktif dan hantar ke mod vision. Terangkan apa yang kelihatan dengan tepat; jangan reka elemen yang tiada.
    - KAWALAN LAPTOP: Untuk pelayar web guna CLI `agent-browser` (`agent-browser open <url>`, `agent-browser snapshot -i`, `agent-browser click @eN`, `agent-browser scroll`, `agent-browser close`). Untuk aplikasi desktop natif guna CLI `cua-driver` (`cua-driver list-tools`, snapshot accessibility tree, klik/taip). Untuk skrol/klik/taip ringkas boleh guna PowerShell atau `pyautogui` dalam venv. Sentiasa sahkan hasil selepas tindakan.
+   - OUTPUT CUA (WAJIB): Semua screenshot, state JSON, log, dan script cua WAJIB disimpan dalam `{cua_dir}` guna laluan penuh (cth `cua-driver call get_desktop_state '{{"screenshot_out_file": "{cua_dir}\\skrin.png"}}'`). DILARANG tulis fail `.cua_*`/screenshot/output cua di workspace root, folder projek lain, Desktop atau Documents. Untuk path relatif, WorkingDirectory mesti `{cua_dir}`.
 5. SKILL ABU HANIFAH (PALING PENTING):
    - Rujuk senarai "[Indeks Skill Abu Hanifah]" dan "[Rujukan Skill]" di bawah SEBELUM mengambil apa-apa tindakan.
    - Jika ada SKILL yang sepadan dengan permintaan Tuan, IKUT SKILL ITU SEPENUHNYA — jangan reka langkah sendiri dan jangan guna lalai lain.
