@@ -6,6 +6,8 @@ import os
 import re
 from dotenv import load_dotenv
 
+from custom_python import build_custom_python_guide
+
 os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -64,6 +66,7 @@ class Settings:
     interpreter_backend: str = "auto"
     interpreter_cli_sandbox: str = "danger-full-access"
     interpreter_cli_timeout: int = 240
+    use_custom_python: bool = True
 
 
 def _parse_int_tuple(raw: str) -> tuple[int, ...]:
@@ -127,6 +130,7 @@ def load_settings(env_path: Path | None = None) -> Settings:
             or "danger-full-access"
         ),
         interpreter_cli_timeout=max(30, min(900, int(os.getenv("INTERPRETER_CLI_TIMEOUT_SECONDS", "240") or 240))),
+        use_custom_python=_parse_bool(os.getenv("USE_CUSTOM_PYTHON", "true"), default=True),
     )
 
 
@@ -147,22 +151,12 @@ FORBIDDEN_INDONESIAN_REPLACEMENTS: dict[str, str] = {
 }
 
 
-SYSTEM_SYSTEM_PATHS_GUIDE = """
-Laluan Sistem Tempatan Tuan:
-- Otak & Memori Kekal: {memory_root}
-- Monitor Saham BBMTF: {memory_root}\\Abu_Hanifah_Saham (skrip utama: main.py --monitor, scan: scan_rolling_pure_bb.py --auto-add, watchlist: watchlist_harian.md)
-- Browser Playwright Utama (Saham + Gmail + TradingView + KLSE): {memory_root}\\Abu_Hanifah_Saham (buka_browser_login.py --url "<URL>", cdp_chart_tool.py `open --site klse|tv --query <NAMA_ATAU_KOD>`, `draw --mode trendline|hline`, `price --query <NAMA_ATAU_KOD>`; URL carta KLSE sebenar ialah https://www.klsescreener.com/v2/charting/chart/<KOD> bukan /v2/stocks/chart; sentiasa UTAMAKAN profil browser_profile & sambung CDP http://127.0.0.1:9222 menggunakan blok bahasa `python` secara langsung — DILARANG guna PowerShell untuk tulis fail `.py`)
-- Browser Playwright Threads (khusus bila disebut Threads): {memory_root}\\Abu_Hanifah_Automatic (buka_browser_threads.py; profil kekal: threads_profile)
-- Automasi Threads: {memory_root}\\Abu_Hanifah_Automatic (skrip utama: main.py --post-now --variation 2)
-- Projek Parameters / Safeguard: {memory_root}\\Abu_Hanifah_Parameters dan {memory_root}\\Abu_Hanifah_Safeguard
-- Output CUA (khusus Abu Hanifah Live): {cua_dir} — SEMUA screenshot, state JSON, accessibility tree, log dan script cua WAJIB disimpan di sini sahaja.
-""".strip()
-
-
 def build_system_prompt(settings: Settings, memory_context: str = "") -> str:
     """Build custom instructions enforcing Bahasa Melayu Malaysia, TTS style, and safety."""
     cua_dir = CUA_OUTPUT_DIR
-    paths_guide = SYSTEM_SYSTEM_PATHS_GUIDE.format(memory_root=settings.memory_root, cua_dir=cua_dir)
+    # Semua panduan "python custom" (laluan + skrip Tuan) datang dari custom_python.py.
+    # Bila USE_CUSTOM_PYTHON=false, ia bertukar jadi arahan "skill sahaja".
+    paths_guide = build_custom_python_guide(settings, cua_dir)
     safety_line = (
         'Minta pengesahan lisan ("Anda pasti mahu saya padam atau ubah fail ini?") SEBELUM menjalankan sebarang perintah berbahaya seperti memadam fail (rm, del, Remove-Item), mengubah tetapan sistem atau registry kritikal, menghentikan proses penting secara paksa, atau menutup aplikasi penting.'
         if settings.require_destructive_confirmation

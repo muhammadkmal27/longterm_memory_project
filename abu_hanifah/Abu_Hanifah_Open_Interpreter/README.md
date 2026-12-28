@@ -118,6 +118,7 @@ Sistem ini menjadikan **Abu Hanifah** — pembantu AI peribadi anda — hidup di
 - `open_interpreter_cli.py` — Integrasi **Open Interpreter baharu (Rust/Codex CLI)** melalui `interpreter exec` (DeepSeek + harness `deepseek-tui`), dengan fallback automatik ke interpreter Python legasi.
 - `agent_brain.py` — Penyelaras Open Interpreter (CLI baharu / Python legasi) + DeepSeek, pembersih Markdown untuk TTS, penapis bahasa Malaysia, dan pengesahan lisan sebelum arahan berbahaya.
 - `brain_helpers.py` — Pembersih teks TTS, pengawal arahan merosakkan, dan pelaksana Python subprocess yang selamat.
+- `custom_python.py` — **Satu fail untuk semua "python custom" Tuan**: senarai laluan/arahan skrip Python custom (Saham, Threads, Parameters/Safeguard) + panduan prompt + suis ON/OFF `USE_CUSTOM_PYTHON` (lihat 7.14).
 - `task_router.py` — Penghala pintar: tugasan ringan ke DeepSeek, tugasan berat ke Antigravity `agy`.
 - `skill_learner.py` — Perpustakaan skill belajar sendiri (`skills/learned-*.md`).
 - `checkpoint_manager.py` — Checkpoint & rollback fail sebelum tugasan berat mengubah kod.
@@ -190,6 +191,7 @@ Sistem ini menjadikan **Abu Hanifah** — pembantu AI peribadi anda — hidup di
 | `AGY_TIMEOUT_SECONDS` | `180` | Had masa tugasan `agy` (30–600 saat). |
 | `TELEGRAM_BOT_TOKEN` | *(kosong)* | Token bot Telegram anda. |
 | `TELEGRAM_ALLOWED_CHAT_IDS` | *(kosong)* | Senarai chat ID dibenarkan, dipisahkan koma (cth: `123456789,987654321`). |
+| `USE_CUSTOM_PYTHON` | `true` | `true` = **python custom aktif** (panduan laluan skrip custom masuk prompt + shortcut Python). `false` = **python custom dimatikan**; Open Interpreter bergantung pada skill Abu Hanifah sahaja. Lihat 7.14. |
 
 ## 7. Cara Menjalankan
 
@@ -577,6 +579,57 @@ Perlaksanaan:
 - `agent-browser open example.com` + `snapshot -i` → `- link "Learn more" [ref=e1]` lalu `close`
 - `cua-driver --version` → `0.79.3`; autostart `registered (running)`
 - `AgentBrain._execute_interpreter("Jalankan arahan shell 'echo hai-dari-cli-baharu'...")` → jawapan tepat dalam **6.4 saat**
+
+### 7.14 Mod Tanpa Python Custom — Uji Open Interpreter + Skill Sahaja (`USE_CUSTOM_PYTHON`)
+
+Semua **python custom** Tuan (laluan skrip Saham/Threads/Parameters/Safeguard + panduan
+yang disuntik ke system prompt) kini dikumpul dalam **satu fail sahaja**:
+`Abu_Hanifah_Open_Interpreter\custom_python.py`. Ia dikawal oleh satu suis `.env`:
+
+```env
+# Abu_Hanifah_Open_Interpreter\.env
+USE_CUSTOM_PYTHON=true    # (lalai) python custom AKTIF
+USE_CUSTOM_PYTHON=false   # DIMATIKAN — Open Interpreter guna skill Abu Hanifah sahaja
+```
+
+> Tukar nilai dalam `.env` kemudian **mula semula** Abu Hanifah (tutup & jalankan semula `.bat`).
+> Jika baris ini tiada dalam `.env`, nilai lalai ialah `true` (tingkah laku lama).
+
+**Apa yang berlaku bila `USE_CUSTOM_PYTHON=false`**
+
+| Bahagian | Bila `true` (lalai) | Bila `false` |
+| --- | --- | --- |
+| System prompt (`custom_python.build_custom_python_guide`) | Senarai laluan + arahan skrip custom Tuan (`main.py --monitor`, `cdp_chart_tool.py`, `buka_browser_login.py`, `buka_browser_threads.py`, `main.py --post-now`, dll.) | Ditukar kepada arahan **"MOD TANPA PYTHON CUSTOM"** — AI dilarang guna/reka skrip Python custom dan wajib ikut skill |
+| Shortcut Python (`agent_brain._handle_memory_or_shortcut`) | Buka laman/aplikasi (Chrome biasa, WhatsApp Desktop, Playwright CDP), snapshot, research, monitor/scan saham, Threads, baca watchlist | **Semua dilangkau** — arahan dihantar terus ke Open Interpreter (CLI) + rujukan skill |
+| Memori & skill (`simpan skill`, `senarai skill`, `ingat ni`, `apa yang awak ingat`) | Aktif | **Kekal aktif** (bukan python custom) |
+| Antigravity (`agy`) untuk tugasan berat & rollback checkpoint | Aktif | **Kekal aktif** |
+| Peraturan output CUA (`cua\`), Bahasa Melayu, TTS | Aktif | **Kekal aktif** |
+| Agen yang menyelesaikan tugasan | Shortcut Python Abu Hanifah (pantas) | **Open Interpreter** (`interpreter exec`) yang membaca `abu_hanifah\skills\*.md` |
+
+**Perbandingan: guna python custom vs tak guna python custom dalam Open Interpreter**
+
+| Aspek | Guna Python Custom (`USE_CUSTOM_PYTHON=true`) | Tak Guna Python Custom (`USE_CUSTOM_PYTHON=false`) |
+| --- | --- | --- |
+| **Kelajuan** | Sangat pantas — terus panggil fungsi Python (≤ 1 saat), tiada panggilan model tambahan | Lebih perlahan — setiap arahan melalui Open Interpreter (panggilan DeepSeek + beberapa perintah shell; beberapa saat) |
+| **Kos token DeepSeek** | Hampir sifar untuk shortcut | Lebih tinggi (system prompt + skill + langkah shell berulang) |
+| **Kebolehpercayaan arahan biasa** | Tinggi & deterministik — "buka Gemini" sentiasa URL yang sama | Bergantung pada model & kualiti skill — boleh tersalah langkah/URL jika skill tidak lengkap |
+| **Liputan ciri** | Semua shortcut: snapshot, research headless, Playwright CDP (9222/9223), monitor/scan saham, Threads, watchlist, aplikasi desktop | Hanya apa yang tertulis dalam skill + keupayaan asas shell/PowerShell/CLI (`agent-browser`, `cua-driver`) |
+| **Fleksibiliti / belajar** | Rendah — tambah shortcut perlu ubah kod Python | Tinggi — cukup tambah/ubah fail skill `abu_hanifah\skills\*.md` |
+| **Penyelenggaraan** | Banyak kod & fail untuk dijaga + ujian unit | Minimum — prompt + skill sahaja |
+| **Risiko "suruh lain, buat lain"** | Rendah (kod tetap, contoh: tidak buka KLSE bila tidak diminta) | Lebih tinggi (model boleh reka langkah, ulang arahan, atau pilih laman lalai) |
+| **Keselamatan** | Laluan & tindakan terkawal dalam kod; shortcut tidak bergantung pada tekaan model | Model ada kuasa penuh shell; bergantung pada prompt + skill untuk hadkan tindakan |
+| **Penyahpepijatan** | Mudah — jejak fungsi Python + unittest | Perlu baca log Open Interpreter CLI; output model tidak deterministik |
+| **Kesesuaian untuk menguji skill** | Skill hanya rujukan tambahan | **Ideal** — membuktikan sama ada skill Abu Hanifah benar-benar cukup untuk buat tugasan |
+
+**Bila patut guna yang mana?**
+
+- Guna `USE_CUSTOM_PYTHON=true` untuk penggunaan harian — laju, jimat token, tingkah laku tepat.
+- Guna `USE_CUSTOM_PYTHON=false` bila Tuan mahu **menguji Open Interpreter + skill sahaja** (cth nak tahu skill mana yang masih kurang langkah), kemudian simpan skill baharu (`"simpan skill ..."`) atau kembali ke `true`.
+
+**Pengesahan teknikal (automatik):** `test_agent_brain_safety.TestCustomPythonToggle` —
+memastikan `USE_CUSTOM_PYTHON=false` membuang panduan skrip custom dari prompt, melangkau
+shortcut python custom (`buka gemini`, `snapshot`, `research ...`), tetapi mengekalkan
+shortcut memori/skill dan peraturan output CUA.
 
 ## 8. Contoh Arahan Sebenar
 

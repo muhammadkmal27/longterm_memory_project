@@ -18,6 +18,7 @@ from brain_helpers import (
 )
 from checkpoint_manager import rollback_last_checkpoint
 from config import BASE_DIR, Settings, build_system_prompt
+from custom_python import is_custom_python_enabled
 from open_interpreter_cli import find_interpreter_cli, run_cli_task
 from persistent_memory import MemoryManager
 from desktop_launcher import launch_desktop_app
@@ -140,6 +141,9 @@ class AgentBrain:
     def _handle_memory_or_shortcut(self, text: str) -> str | None:
         lower = text.lower().strip()
         skills_dir = self.settings.memory_root / "skills"
+        # USE_CUSTOM_PYTHON=false dalam .env -> semua shortcut Python custom dilangkau,
+        # arahan terus ke Open Interpreter + skill Abu Hanifah sahaja.
+        custom_py = is_custom_python_enabled(self.settings)
 
         # "Simpan memori" / "ingat ni" menulis SKILL kekal, bukan facts bergolek
         # (facts ada had 50 dan hanya 8 terkini dimuat semula).
@@ -149,7 +153,7 @@ class AgentBrain:
             return reply
 
         # Snapshot on demand: tangkap skrin aktif -> DeepSeek vision.
-        if _SNAPSHOT_RE.search(lower):
+        if custom_py and _SNAPSHOT_RE.search(lower):
             return self._handle_snapshot(text)
 
         if any(p in lower for p in ("apa yang awak ingat", "semak memori", "status memori")):
@@ -164,7 +168,7 @@ class AgentBrain:
             return self._save_skill_from_text(text, skills_dir)
 
         # Research web senyap (headless): carian + rumusan tanpa buka tetingkap.
-        if is_research_request(text):
+        if custom_py and is_research_request(text):
             return self._handle_research(text)
 
         if any(p in lower for p in ("status antigravity", "semak sambungan antigravity", "semak antigravity cli", "connect dengan antigravity cli", "sambung dengan antigravity cli")):
@@ -191,57 +195,61 @@ class AgentBrain:
             ).strip()
             return self.bridge.send_to_antigravity(payload).message
 
-        # URL eksplisit dalam arahan mesti dihormati (jangan ganti dengan shortcut).
-        explicit_url = re.search(r"https?://[^\s\"'<>)\]]+", text)
-        open_verb = any(v in lower for v in ("buka", "open", "lancarkan", "pergi", "singgah"))
-        if explicit_url and open_verb:
-            _ok, url_msg = open_in_plain_chrome(explicit_url.group(0).rstrip(".,;)"))
-            return url_msg
+        # ---- Shortcut Python custom (pelayar, aplikasi, launcher, watchlist) ----
+        # Hanya aktif bila USE_CUSTOM_PYTHON=true. Bila false, semua di bawah
+        # dilangkau supaya Open Interpreter + skill yang mengendalikannya.
+        if custom_py:
+            # URL eksplisit dalam arahan mesti dihormati (jangan ganti dengan shortcut).
+            explicit_url = re.search(r"https?://[^\s\"'<>)\]]+", text)
+            open_verb = any(v in lower for v in ("buka", "open", "lancarkan", "pergi", "singgah"))
+            if explicit_url and open_verb:
+                _ok, url_msg = open_in_plain_chrome(explicit_url.group(0).rstrip(".,;)"))
+                return url_msg
 
-        # Skill aplikasi DESKTOP (cth "buka whatsapp" -> WhatsApp Desktop .exe).
-        # Mesti sebelum semakan URL & pengesan Playwright, yang akan memilih WhatsApp Web.
-        if not _SKILL_SAVE_RE.search(lower) and open_verb:
-            app_hit = find_skill_desktop_app(text, skills_dir)
-            if app_hit:
-                app_target, _app_title = app_hit
-                _ok, app_msg = launch_desktop_app(app_target)
-                return app_msg
+            # Skill aplikasi DESKTOP (cth "buka whatsapp" -> WhatsApp Desktop .exe).
+            # Mesti sebelum semakan URL & pengesan Playwright, yang akan memilih WhatsApp Web.
+            if not _SKILL_SAVE_RE.search(lower) and open_verb:
+                app_hit = find_skill_desktop_app(text, skills_dir)
+                if app_hit:
+                    app_target, _app_title = app_hit
+                    _ok, app_msg = launch_desktop_app(app_target)
+                    return app_msg
 
-        # Skill Tuan yang mengandungi URL mengatasi shortcut lalai.
-        # Contoh: "buka api deepseek" -> platform.deepseek.com/usage (bukan chat).
-        if not _SKILL_SAVE_RE.search(lower) and open_verb:
-            hit = find_skill_url(text, skills_dir)
-            if hit:
-                skill_url, _skill_title = hit
-                _ok, skill_msg = open_in_plain_chrome(skill_url)
-                return skill_msg
+            # Skill Tuan yang mengandungi URL mengatasi shortcut lalai.
+            # Contoh: "buka api deepseek" -> platform.deepseek.com/usage (bukan chat).
+            if not _SKILL_SAVE_RE.search(lower) and open_verb:
+                hit = find_skill_url(text, skills_dir)
+                if hit:
+                    skill_url, _skill_title = hit
+                    _ok, skill_msg = open_in_plain_chrome(skill_url)
+                    return skill_msg
 
-        # Laman AI/video (Gemini, Claude, ChatGPT...) dibuka dalam Chrome BIASA
-        # mengikut skill, bukan profil Playwright.
-        if not _SKILL_SAVE_RE.search(lower):
-            plain_url = match_plain_chrome_site(text)
-            if plain_url and open_verb:
-                ok, msg = open_in_plain_chrome(plain_url)
-                return msg
+            # Laman AI/video (Gemini, Claude, ChatGPT...) dibuka dalam Chrome BIASA
+            # mengikut skill, bukan profil Playwright.
+            if not _SKILL_SAVE_RE.search(lower):
+                plain_url = match_plain_chrome_site(text)
+                if plain_url and open_verb:
+                    ok, msg = open_in_plain_chrome(plain_url)
+                    return msg
 
-        pw_key = self.bridge.detect_playwright_launch(text)
-        if pw_key:
-            target_url = self.bridge.extract_playwright_url(text)
-            if target_url:
-                return self.bridge.launch_local_system(pw_key, target_url=target_url).message
-            return self.bridge.launch_local_system(pw_key).message
+            pw_key = self.bridge.detect_playwright_launch(text)
+            if pw_key:
+                target_url = self.bridge.extract_playwright_url(text)
+                if target_url:
+                    return self.bridge.launch_local_system(pw_key, target_url=target_url).message
+                return self.bridge.launch_local_system(pw_key).message
 
-        if any(v in lower for v in ("hidupkan", "mulakan", "jalankan", "buka", "lancarkan")):
-            if "monitor saham" in lower or "pemantauan saham" in lower:
-                return self.bridge.launch_local_system("saham_monitor").message
-            if "scan saham" in lower or "imbas saham" in lower:
-                return self.bridge.launch_local_system("saham_scan").message
-            if "iklan threads" in lower or "threads" in lower:
-                key = self.bridge.detect_fast_threads_key(text) or "threads_v2"
-                return self.bridge.launch_local_system(key).message
+            if any(v in lower for v in ("hidupkan", "mulakan", "jalankan", "buka", "lancarkan")):
+                if "monitor saham" in lower or "pemantauan saham" in lower:
+                    return self.bridge.launch_local_system("saham_monitor").message
+                if "scan saham" in lower or "imbas saham" in lower:
+                    return self.bridge.launch_local_system("saham_scan").message
+                if "iklan threads" in lower or "threads" in lower:
+                    key = self.bridge.detect_fast_threads_key(text) or "threads_v2"
+                    return self.bridge.launch_local_system(key).message
 
-        if "baca watchlist" in lower or "semak watchlist" in lower:
-            return self.bridge.read_watchlist_summary().message
+            if "baca watchlist" in lower or "semak watchlist" in lower:
+                return self.bridge.read_watchlist_summary().message
 
         if any(p in lower for p in ("rollback perubahan", "undo perubahan", "pulih checkpoint")):
             _ok, msg = rollback_last_checkpoint(self.settings.workspace_root, BASE_DIR)

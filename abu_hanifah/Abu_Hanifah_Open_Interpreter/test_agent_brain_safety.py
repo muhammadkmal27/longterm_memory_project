@@ -800,5 +800,79 @@ class TestAgentBrainSafety(unittest.TestCase):
             fake_interp.chat.assert_not_called()
 
 
+class TestCustomPythonToggle(unittest.TestCase):
+    """`USE_CUSTOM_PYTHON` (.env) menghidup/mematikan seluruh lapisan python custom."""
+
+    def _off(self, cfg):
+        return cfg.__class__(**{**cfg.__dict__, "use_custom_python": False})
+
+    def test_on_by_default_and_guide_lists_custom_scripts(self) -> None:
+        from config import build_system_prompt
+        from custom_python import build_custom_python_guide, is_custom_python_enabled
+
+        with tempfile.TemporaryDirectory() as td:
+            cfg = _make_settings(Path(td))
+            self.assertTrue(is_custom_python_enabled(cfg))
+            guide = build_custom_python_guide(cfg, Path(td) / "cua")
+            self.assertIn("cdp_chart_tool.py", guide)
+            self.assertIn("buka_browser_threads.py", guide)
+            self.assertIn("Output CUA", guide)
+            self.assertNotIn("MOD TANPA PYTHON CUSTOM", guide)
+            self.assertIn("cdp_chart_tool.py", build_system_prompt(cfg, ""))
+
+    def test_off_removes_custom_scripts_from_prompt_but_keeps_skills(self) -> None:
+        from config import build_system_prompt
+        from custom_python import build_custom_python_guide, is_custom_python_enabled
+
+        with tempfile.TemporaryDirectory() as td:
+            cfg = self._off(_make_settings(Path(td)))
+            self.assertFalse(is_custom_python_enabled(cfg))
+            guide = build_custom_python_guide(cfg, Path(td) / "cua")
+            self.assertIn("MOD TANPA PYTHON CUSTOM", guide)
+            self.assertNotIn("cdp_chart_tool.py", guide)
+            self.assertNotIn("buka_browser_login.py", guide)
+            prompt = build_system_prompt(cfg, "[Indeks Skill]")
+            self.assertIn("MOD TANPA PYTHON CUSTOM", prompt)
+            self.assertNotIn("cdp_chart_tool.py", prompt)
+            self.assertNotIn("buka_browser_threads.py", prompt)
+            self.assertIn("OUTPUT CUA", prompt)
+            self.assertIn("SKILL ABU HANIFAH", prompt)
+
+    def test_env_flag_parsed_from_environment(self) -> None:
+        import os
+        from config import load_settings
+
+        with tempfile.TemporaryDirectory() as td:
+            with patch.dict(os.environ, {"USE_CUSTOM_PYTHON": "false"}):
+                self.assertFalse(load_settings(Path(td) / ".env").use_custom_python)
+            with patch.dict(os.environ, {"USE_CUSTOM_PYTHON": "true"}):
+                self.assertTrue(load_settings(Path(td) / ".env").use_custom_python)
+
+    def test_off_bypasses_custom_python_shortcuts(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            cfg = self._off(_make_settings(Path(td)))
+            mm = MemoryManager(cfg.memory_root, cfg.local_memory_file)
+            bridge = AntigravityBridge(cfg.memory_root, cfg.workspace_root)
+            brain = AgentBrain(cfg, mm, bridge)
+            with (
+                patch("agent_brain.open_in_plain_chrome") as plain_mock,
+                patch("agent_brain.capture_active_screen") as shot_mock,
+                patch("agent_brain.run_research") as research_mock,
+            ):
+                for phrase in ("buka gemini", "snapshot", "research cara kerja panel solar"):
+                    self.assertIsNone(brain._handle_memory_or_shortcut(phrase), phrase)
+            plain_mock.assert_not_called()
+            shot_mock.assert_not_called()
+            research_mock.assert_not_called()
+
+    def test_off_keeps_memory_and_skill_shortcuts(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            cfg = self._off(_make_settings(Path(td)))
+            mm = MemoryManager(cfg.memory_root, cfg.local_memory_file)
+            bridge = AntigravityBridge(cfg.memory_root, cfg.workspace_root)
+            brain = AgentBrain(cfg, mm, bridge)
+            self.assertIn("Belum ada skill", brain._handle_memory_or_shortcut("senarai skill"))
+
+
 if __name__ == "__main__":
     unittest.main()
