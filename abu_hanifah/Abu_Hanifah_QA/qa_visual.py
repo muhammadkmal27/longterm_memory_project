@@ -37,6 +37,10 @@ VIEWPORT = {"width": 1440, "height": 900}
 EMBED_SELECTOR = 'iframe[src*="youtube.com/embed"], iframe[src*="youtube-nocookie.com/embed"]'
 EMBED_READY_TIMEOUT_MS = 15000
 EMBED_SETTLE_MS = 4000
+# Had halaman detail dinamik setiap bahagian (/video/<uuid>, /special/<uuid>, /quiz/...) per peranan
+# supaya crawl mendalam merata ke semua feature dan tidak menghabiskan kuota pada senarai video.
+_DETAIL_PATH_RE = re.compile(r"^/(video|special|quiz)/", re.IGNORECASE)
+MAX_DETAIL_PER_SECTION = 3
 _ASSET_EXT_RE = re.compile(
     r"\.(?:png|jpe?g|gif|svg|webp|ico|bmp|css|js|mjs|map|json|xml|txt|pdf|zip|rar|7z|"
     r"mp[34]|wav|ogg|webm|woff2?|ttf|eot|otf|docx?|xlsx?|pptx?)(?:$|[?#])",
@@ -115,6 +119,13 @@ def _url_host_key(url: str) -> str:
     if port and port != default_port:
         return f"{host}:{port}"
     return host
+
+
+def _detail_section(url: str) -> str:
+    """Bahagian detail dinamik bagi URL (cth '/video/abc' -> 'video'), atau '' jika bukan detail."""
+    path = urlparse(url or "").path or ""
+    m = _DETAIL_PATH_RE.match(path)
+    return m.group(1).lower() if m else ""
 
 
 def is_crawlable(url: str, base_url: str) -> bool:
@@ -667,6 +678,7 @@ def _crawl_role(
         queue: list[tuple[str, int]] = [(start, 0)]
         queued: set[str] = {start}
         visited: set[str] = set()
+        detail_counts: dict[str, int] = {}
         for sitemap_url in discover_sitemap_urls(base_url):
             if sitemap_url not in queued and len(queued) < hard_cap * 2:
                 queued.add(sitemap_url)
@@ -704,6 +716,11 @@ def _crawl_role(
                         and is_crawlable(cand, base_url)
                         and len(queued) < hard_cap * 3
                     ):
+                        section = _detail_section(cand)
+                        if section and detail_counts.get(section, 0) >= MAX_DETAIL_PER_SECTION:
+                            continue
+                        if section:
+                            detail_counts[section] = detail_counts.get(section, 0) + 1
                         queued.add(cand)
                         queue.append((cand, depth + 1))
     finally:

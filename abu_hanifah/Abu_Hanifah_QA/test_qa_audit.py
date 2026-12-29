@@ -482,6 +482,14 @@ class TestRoles(unittest.TestCase):
         self.assertIn("youtube.com/embed", qa_visual.EMBED_SELECTOR)
         self.assertGreaterEqual(qa_visual.EMBED_SETTLE_MS, 3000)
 
+    def test_detail_section_buckets_and_static_pages(self) -> None:
+        self.assertEqual(qa_visual._detail_section("http://localhost/video/01a2bf51-abc"), "video")
+        self.assertEqual(qa_visual._detail_section("http://localhost/special/01a2bf51-abc/"), "special")
+        self.assertEqual(qa_visual._detail_section("http://localhost/quiz/en/01a2bf51-abc"), "quiz")
+        self.assertEqual(qa_visual._detail_section("http://localhost/video"), "")
+        self.assertEqual(qa_visual._detail_section("http://localhost/admin/videos"), "")
+        self.assertEqual(qa_visual._detail_section("http://localhost/promo"), "")
+
     def test_parse_roles_accepts_admin(self) -> None:
         import qa_roles
 
