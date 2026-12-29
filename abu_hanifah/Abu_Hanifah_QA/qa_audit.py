@@ -854,8 +854,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--roles",
         default=None,
-        help="Peranan untuk diaudit, dipisah koma: guest (lalai), free, paid. "
-        "free/paid mendaftar satu akaun ujian baharu; paid menaik tarafnya melalui pembayaran sandbox.",
+        help="Peranan untuk diaudit, dipisah koma: guest (lalai), free, paid, admin. "
+        "free/paid mendaftar satu akaun ujian baharu; paid menaik tarafnya melalui pembayaran sandbox; "
+        "admin log masuk melalui API menggunakan env QA_ADMIN_EMAIL/QA_ADMIN_PASSWORD (DB QA sahaja).",
     )
     parser.add_argument("--quiet", action="store_true", help="Kurangkan cetakan kemajuan.")
     args = parser.parse_args(argv)

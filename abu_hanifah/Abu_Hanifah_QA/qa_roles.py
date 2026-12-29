@@ -15,6 +15,7 @@ dalam `.qa_audit/roles/` supaya crawl setiap peranan berlaku dalam konteks beras
 from __future__ import annotations
 
 import json
+import os
 import re
 import time
 from pathlib import Path
@@ -40,6 +41,7 @@ ROLE_LABELS = {
     "guest": "Pelawat (tanpa log masuk)",
     "free": "User Biasa (akaun percuma)",
     "paid": "User Berbayar (selepas ToyyibPay sandbox)",
+    "admin": "Admin (panel admin)",
 }
 
 _EMAIL_DOMAIN = "qa.bijakenglish.test"
@@ -116,6 +118,57 @@ def _register_free_user(page, base_url: str, email: str, progress=None) -> bool:
         page.wait_for_timeout(2500)
     _log(progress, "Role free: pendaftaran gagal (tiada auth-token dalam localStorage).")
     return False
+
+
+def _login_admin(page, base_url: str, progress=None) -> bool:
+    """Log masuk sebagai admin melalui API `/api/login` (Turnstile diuji dengan token palsu + secret ujian).
+
+    Kredensial diambil daripada env `QA_ADMIN_EMAIL` / `QA_ADMIN_PASSWORD` — tidak disimpan dalam repo.
+    """
+    email = (os.getenv("QA_ADMIN_EMAIL") or "").strip()
+    password = (os.getenv("QA_ADMIN_PASSWORD") or "").strip()
+    if not email or not password:
+        _log(progress, "Role admin: QA_ADMIN_EMAIL / QA_ADMIN_PASSWORD tidak ditetapkan — dilangkau.")
+        return False
+    _log(progress, f"Role admin: log masuk sebagai {email} melalui /api/login ...")
+    page.goto(base_url.rstrip("/") + "/login", wait_until="domcontentloaded", timeout=45000)
+    try:
+        data = page.evaluate(
+            """async (creds) => {
+                try {
+                    const r = await fetch('/api/login', {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json', Accept: 'application/json'},
+                        body: JSON.stringify({
+                            email: creds.email,
+                            password: creds.password,
+                            'cf-turnstile-response': 'qa-fasa8-admin-token'
+                        })
+                    });
+                    const j = await r.json().catch(() => ({}));
+                    return {status: r.status, token: j.token || '', user: j.user || null};
+                } catch (e) {
+                    return {status: 0, token: '', user: null, error: String(e)};
+                }
+            }""",
+            {"email": email, "password": password},
+        )
+    except Exception as exc:  # noqa: BLE001
+        _log(progress, f"Role admin: ralat log masuk ({type(exc).__name__}).")
+        return False
+    if not isinstance(data, dict) or not data.get("token"):
+        status = data.get("status") if isinstance(data, dict) else "?"
+        _log(progress, f"Role admin: log masuk gagal (HTTP {status}).")
+        return False
+    page.evaluate(
+        """(d) => {
+            localStorage.setItem('auth-token', d.token);
+            localStorage.setItem('auth-user', JSON.stringify(d.user));
+        }""",
+        {"token": data["token"], "user": data.get("user")},
+    )
+    _log(progress, "Role admin: log masuk berjaya.")
+    return True
 
 
 def _describe_pay_page(page) -> dict:
@@ -410,7 +463,8 @@ def prepare_role_sessions(
         specs.append(role_spec("guest"))
 
     needs_account = "free" in keys or "paid" in keys
-    if not needs_account:
+    needs_admin = "admin" in keys
+    if not needs_account and not needs_admin:
         return specs, notes
     roles_dir.mkdir(parents=True, exist_ok=True)
 
@@ -434,25 +488,36 @@ def prepare_role_sessions(
         try:
             context = browser.new_context(viewport=VIEWPORT, locale="ms-MY", ignore_https_errors=True)
             page = context.new_page()
-            if not _register_free_user(page, base_url, email, progress=progress):
-                notes.append(f"Role free/paid: pendaftaran akaun ujian `{email}` gagal — peranan dilangkau.")
-            else:
-                context.storage_state(path=str(free_state))
-                meta["free_state"] = str(free_state)
-                specs.append(role_spec("free", free_state))
-                if "free" not in keys:
-                    specs = [s for s in specs if s["key"] != "free"]
-                if "paid" in keys:
-                    _log(progress, "Role paid: menaik taraf akaun ujian melalui ToyyibPay sandbox ...")
-                    upg = _upgrade_to_paid(page, base_url, progress=progress, evidence_dir=evidence_dir)
-                    meta["upgrade"] = upg
-                    notes.append(f"ToyyibPay sandbox: {upg.get('message', '')}")
-                    if upg.get("ok"):
-                        context.storage_state(path=str(paid_state))
-                        meta["paid_state"] = str(paid_state)
-                        specs.append(role_spec("paid", paid_state))
-                    else:
-                        notes.append("Role paid: langganan tidak aktif — peranan 'paid' dilangkau.")
+            if needs_account:
+                if not _register_free_user(page, base_url, email, progress=progress):
+                    notes.append(f"Role free/paid: pendaftaran akaun ujian `{email}` gagal — peranan dilangkau.")
+                else:
+                    context.storage_state(path=str(free_state))
+                    meta["free_state"] = str(free_state)
+                    specs.append(role_spec("free", free_state))
+                    if "free" not in keys:
+                        specs = [s for s in specs if s["key"] != "free"]
+                    if "paid" in keys:
+                        _log(progress, "Role paid: menaik taraf akaun ujian melalui ToyyibPay sandbox ...")
+                        upg = _upgrade_to_paid(page, base_url, progress=progress, evidence_dir=evidence_dir)
+                        meta["upgrade"] = upg
+                        notes.append(f"ToyyibPay sandbox: {upg.get('message', '')}")
+                        if upg.get("ok"):
+                            context.storage_state(path=str(paid_state))
+                            meta["paid_state"] = str(paid_state)
+                            specs.append(role_spec("paid", paid_state))
+                        else:
+                            notes.append("Role paid: langganan tidak aktif — peranan 'paid' dilangkau.")
+            if needs_admin:
+                admin_state = roles_dir / "admin_state.json"
+                if _login_admin(page, base_url, progress=progress):
+                    context.storage_state(path=str(admin_state))
+                    meta["admin_state"] = str(admin_state)
+                    specs.append(role_spec("admin", admin_state))
+                else:
+                    notes.append(
+                        "Role admin: log masuk gagal (tetapkan QA_ADMIN_EMAIL/QA_ADMIN_PASSWORD untuk DB QA) — peranan 'admin' dilangkau."
+                    )
             context.close()
         finally:
             browser.close()

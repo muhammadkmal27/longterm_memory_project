@@ -34,6 +34,9 @@ VISION_SYSTEM_PROMPT = (
 MAX_HARD_PAGES = 60
 SHOT_RETENTION_DAYS = 14
 VIEWPORT = {"width": 1440, "height": 900}
+EMBED_SELECTOR = 'iframe[src*="youtube.com/embed"], iframe[src*="youtube-nocookie.com/embed"]'
+EMBED_READY_TIMEOUT_MS = 15000
+EMBED_SETTLE_MS = 4000
 _ASSET_EXT_RE = re.compile(
     r"\.(?:png|jpe?g|gif|svg|webp|ico|bmp|css|js|mjs|map|json|xml|txt|pdf|zip|rar|7z|"
     r"mp[34]|wav|ogg|webm|woff2?|ttf|eot|otf|docx?|xlsx?|pptx?)(?:$|[?#])",
@@ -507,6 +510,43 @@ def _slug(url: str) -> str:
     return slug[:48] or "page"
 
 
+def _wait_for_embeds(page, timeout_ms: int = EMBED_READY_TIMEOUT_MS) -> bool:
+    """Tunggu iframe YouTube siap (jika ada) + beri masa render tambahan sebelum tangkapan skrin.
+
+    Pelayar headless menutup halaman dengan cepat; iframe YouTube yang lambat dimuatkan boleh
+    kelihatan sebagai pemutar berputar ("Memuatkan video...") walaupun ia berfungsi di pelayar biasa.
+    Pulangkan True jika iframe video dikesan.
+    """
+    try:
+        embeds = page.locator(EMBED_SELECTOR)
+        total = min(int(embeds.count()), 3)
+    except Exception:  # noqa: BLE001
+        return False
+    if total <= 0:
+        return False
+    deadline = time.time() + max(1.0, timeout_ms / 1000.0)
+    pending = set(range(total))
+    while pending and time.time() < deadline:
+        for i in list(pending):
+            try:
+                handle = embeds.nth(i).element_handle()
+                frame = handle.content_frame() if handle else None
+                if frame is not None and frame.evaluate("() => document.readyState") in ("interactive", "complete"):
+                    pending.discard(i)
+            except Exception:  # noqa: BLE001
+                pass
+        if pending:
+            try:
+                page.wait_for_timeout(500)
+            except Exception:  # noqa: BLE001
+                break
+    try:
+        page.wait_for_timeout(EMBED_SETTLE_MS)
+    except Exception:  # noqa: BLE001
+        pass
+    return True
+
+
 def capture_page(
     context, url: str, index: int, screenshots_dir: Path, timeout_ms: int = 25000, shot_prefix: str = ""
 ) -> dict:
@@ -578,6 +618,7 @@ def capture_page(
             page.wait_for_timeout(300)
         except Exception:  # noqa: BLE001
             pass
+        _wait_for_embeds(page, timeout_ms=min(timeout_ms, EMBED_READY_TIMEOUT_MS))
 
         metrics = page.evaluate(_METRICS_JS) or {}
         result["metrics"] = metrics

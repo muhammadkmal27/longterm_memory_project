@@ -115,6 +115,10 @@ python qa_audit.py --project "C:\path\projek" --keep-docker
 | `--roles guest,free,paid` | Peranan untuk diaudit (lalai `guest` sahaja). Lihat bahagian **Peranan (Roles)** di bawah |
 | `--prod-url <URL>` | URL production untuk **dipautkan sahaja** dalam laporan (semakan manual Tuan). Tool **tidak** melawat production — tiada crawl, tiada tangkapan skrin, tiada trafik |
 
+> **Iframe video:** sebelum tangkapan skrin, tool menunggu iframe YouTube (`iframe[src*="youtube.com/embed"]`)
+> siap dimuatkan + 4 saat tambahan (`EMBED_SETTLE_MS`) supaya pemutar video tidak tersalah lapor sebagai
+> "Memuatkan video..." dalam pelayar headless.
+
 ---
 
 ## 👥 Peranan (Roles) — Guest / User Biasa / User Berbayar
@@ -127,17 +131,20 @@ berasingan (Playwright `storage_state` disimpan dalam `.qa_audit/roles/`):
 | `guest` | Pelawat tanpa log masuk | Crawl biasa (read-only), sama seperti mod lalai |
 | `free` | User biasa (akaun percuma) | Tool **mendaftar satu akaun ujian baharu** melalui borang `/register` (Turnstile diuji guna site key ujian Cloudflare), kemudian crawl sebagai akaun itu |
 | `paid` | User berbayar | Akaun ujian yang sama dinaik taraf melalui aliran **pembayaran sandbox** aplikasi (cth. `/promo` → ToyyibPay `dev.toyyibpay.com`), kemudian crawl sebagai akaun berbayar |
+| `admin` | Admin | Log masuk melalui `POST /api/login` menggunakan env `QA_ADMIN_EMAIL` / `QA_ADMIN_PASSWORD` (jangan simpan kredensial dalam repo; guna akaun DB QA sahaja) |
 
 ```powershell
 # Audit 3 peranan (pelawat, user biasa, user berbayar)
 python qa_audit.py --project "C:\path\ke\projek" --roles guest,free,paid --max-pages 12
 ```
 
-> ⚠️ **Bukan read-only bila `--roles` mengandungi `free`/`paid`:** tool mencipta akaun ujian dan
-> (untuk `paid`) menyelesaikan pembayaran sandbox. Kod/DB projek **tidak** diubah secara langsung
-> dan tiada pepijat dibaiki. Jika pendaftaran/pembayaran sandbox gagal, peranan itu dilangkau dan
-> sebabnya dicatat dalam laporan (`Catatan peranan ujian`). Untuk `paid`, sediakan kunci **sandbox**
-> (jangan guna kunci produksi) dalam env aplikasi yang dijalankan Docker itu.
+> ⚠️ **Bukan read-only bila `--roles` mengandungi `free`/`paid`/`admin`:** tool mencipta akaun ujian,
+> (untuk `paid`) menyelesaikan pembayaran sandbox, dan (untuk `admin`) log masuk ke panel admin.
+> **Hanya guna pada Docker/DB QA** — jangan sekali-kali pada production. Kod/DB projek **tidak** diubah
+> secara langsung dan tiada pepijat dibaiki. Jika pendaftaran/pembayaran/log masuk gagal, peranan itu
+> dilangkau dan sebabnya dicatat dalam laporan (`Catatan peranan ujian`). Untuk `paid`, sediakan kunci
+> **sandbox** (jangan guna kunci produksi) dalam env aplikasi yang dijalankan Docker itu. Untuk `admin`,
+> tetapkan `QA_ADMIN_EMAIL` dan `QA_ADMIN_PASSWORD` (akaun admin DB QA) dalam persekitaran shell.
 
 ---
 

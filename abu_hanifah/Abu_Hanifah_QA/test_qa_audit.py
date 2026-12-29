@@ -343,7 +343,7 @@ class TestRoles(unittest.TestCase):
         self.assertEqual(qa_roles.parse_roles(""), ["guest"])
         self.assertEqual(qa_roles.parse_roles("guest,free,paid"), ["guest", "free", "paid"])
         self.assertEqual(qa_roles.parse_roles("free, paid"), ["free", "paid"])
-        self.assertEqual(qa_roles.parse_roles("admin,paid,hantu"), ["paid"])
+        self.assertEqual(qa_roles.parse_roles("admin,paid,hantu"), ["admin", "paid"])
         self.assertEqual(qa_roles.parse_roles("guest,guest"), ["guest"])
 
     def test_role_spec_labels(self) -> None:
@@ -458,6 +458,59 @@ class TestRoles(unittest.TestCase):
         )
         self.assertEqual(qa_audit._prod_page_url("http://localhost/", "http://localhost", "https://x.my/"), "https://x.my/")
         self.assertEqual(qa_audit._prod_page_url("http://localhost/a", "http://localhost", ""), "")
+
+    def test_wait_for_embeds_no_iframe_returns_false_without_waiting(self) -> None:
+        page = MagicMock()
+        page.locator.return_value.count.return_value = 0
+        self.assertFalse(qa_visual._wait_for_embeds(page))
+        page.wait_for_timeout.assert_not_called()
+
+    def test_wait_for_embeds_waits_for_ready_frame_and_settle(self) -> None:
+        page = MagicMock()
+        embed = MagicMock()
+        frame = MagicMock()
+        frame.evaluate.return_value = "complete"
+        embed.element_handle.return_value.content_frame.return_value = frame
+        embeds = MagicMock()
+        embeds.count.return_value = 1
+        embeds.nth.return_value = embed
+        page.locator.return_value = embeds
+        self.assertTrue(qa_visual._wait_for_embeds(page, timeout_ms=1000))
+        page.wait_for_timeout.assert_called_with(qa_visual.EMBED_SETTLE_MS)
+
+    def test_wait_for_embeds_selector_matches_youtube(self) -> None:
+        self.assertIn("youtube.com/embed", qa_visual.EMBED_SELECTOR)
+        self.assertGreaterEqual(qa_visual.EMBED_SETTLE_MS, 3000)
+
+    def test_parse_roles_accepts_admin(self) -> None:
+        import qa_roles
+
+        self.assertEqual(qa_roles.parse_roles("guest,free,paid,admin"), ["guest", "free", "paid", "admin"])
+        self.assertIn("Admin", qa_roles.ROLE_LABELS["admin"])
+
+    def test_admin_role_skipped_with_note_when_credentials_missing(self) -> None:
+        import qa_roles
+
+        fake_pw = MagicMock()
+        with tempfile.TemporaryDirectory() as td:
+            with patch.dict("sys.modules", {"playwright": MagicMock(), "playwright.sync_api": fake_pw}):
+                with patch("qa_visual.find_chrome_executable", return_value=None), patch.dict(
+                    "os.environ", {"QA_ADMIN_EMAIL": "", "QA_ADMIN_PASSWORD": ""}, clear=False
+                ):
+                    fake_pw.sync_playwright.return_value.__enter__.return_value.chromium.launch.return_value = MagicMock()
+                    specs, notes = qa_roles.prepare_role_sessions("http://localhost", td, ["guest", "admin"])
+        self.assertEqual([s["key"] for s in specs], ["guest"])
+        self.assertTrue(any("Role admin" in n for n in notes))
+
+    def test_login_admin_posts_credentials_and_sets_storage(self) -> None:
+        import qa_roles
+
+        page = MagicMock()
+        page.evaluate.side_effect = [{"status": 200, "token": "tok-123", "user": {"role": "admin"}}, None]
+        with patch.dict("os.environ", {"QA_ADMIN_EMAIL": "a@b.c", "QA_ADMIN_PASSWORD": "pw"}, clear=False):
+            self.assertTrue(qa_roles._login_admin(page, "http://localhost"))
+        args, kwargs = page.evaluate.call_args_list[1]
+        self.assertEqual(args[1]["token"], "tok-123")
 
     def test_prune_old_screenshots_keeps_recent_and_removes_old(self) -> None:
         import os
