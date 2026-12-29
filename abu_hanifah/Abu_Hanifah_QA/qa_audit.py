@@ -12,6 +12,7 @@ tidak bergantung pada Abu Hanifah Live (`Abu_Hanifah_Open_Interpreter`). Tool in
 Arahan prompting: "Abu Hanifah jalankan fasa 8" (dijalankan dari projek sasaran) atau
 "Abu Hanifah jalankan fasa 8 pada projek <nama>".
 CLI: python qa_audit.py [--project "<folder_projek>"] [--max-pages 12] [--no-ai] [--keep-docker]
+    [--roles guest,free,paid] [--prod-url https://domain-production/]
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ import sys
 import time
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import urlparse
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
@@ -292,6 +294,20 @@ def _cleanup_line(result: dict) -> str:
     )
 
 
+def _prod_page_url(page_url: str, base_url: str, prod_url: str) -> str:
+    """Peta URL halaman QA (cth http://localhost/promo) -> URL production yang sepadan."""
+    if not prod_url:
+        return ""
+    prod = prod_url.strip().rstrip("/")
+    page_path = urlparse(page_url or "").path or "/"
+    base_path = urlparse(base_url or "").path.rstrip("/")
+    if base_path and page_path.startswith(base_path):
+        page_path = page_path[len(base_path):] or "/"
+    if not page_path.startswith("/"):
+        page_path = "/" + page_path
+    return prod + page_path
+
+
 def build_report(result: dict) -> str:
     """Jana kandungan `ai_assisted_qa.md` daripada hasil audit (fungsi tulen)."""
     pages = result.get("pages") or []
@@ -299,6 +315,8 @@ def build_report(result: dict) -> str:
     timestamp = result.get("timestamp") or datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     project_name = result.get("project_name") or Path(str(result.get("project_dir", ""))).name
     model = result.get("model") or "(tidak diketahui)"
+    prod_url = str(result.get("prod_url") or "").strip().rstrip("/")
+    base_url = str(result.get("base_url") or "")
     lines: list[str] = []
     lines.append(f"# AI-Assisted QA & Visual Audit — {project_name}")
     lines.append("")
@@ -341,20 +359,35 @@ def build_report(result: dict) -> str:
     lines.append(f"| Tarikh audit | {timestamp} |")
     lines.append(f"| Projek | `{result.get('project_dir', '')}` |")
     lines.append(f"| URL asas | `{result.get('base_url', '')}` |")
+    if prod_url:
+        lines.append(f"| URL production (semakan manual) | [{prod_url}]({prod_url}) |")
     lines.append(f"| Fail Docker Compose | `{result.get('compose_file', '')}` |")
     lines.append(f"| Nama projek Docker | `{result.get('compose_project_name', '')}` |")
     lines.append(f"| Model AI visual | {model} |")
     lines.append(f"| Tempoh audit | {result.get('duration_seconds', 0)} saat |")
     lines.append(f"| Pembersihan Docker | {_cleanup_line(result)} |")
     lines.append("")
+    if prod_url:
+        lines.append(
+            "> **Semakan production (manual):** pautan production di bawah adalah untuk Tuan semak sendiri. "
+            "Tool ini **tidak** melawat production — tiada trafik atau data analitik production terjejas. "
+            "Halaman dinamik ber-UUID (cth `video/<uuid>`, `quiz/<lang>/<uuid>`, `special/<uuid>`) menggunakan "
+            "ID DB QA, jadi ID itu mungkin tiada di production — semak halaman senarai sepadan (`/video`, "
+            "`/special`) atau halaman statik."
+        )
+        lines.append("")
 
     lines.append("## Senarai Halaman")
     lines.append("")
     multi_role = len(role_rows) > 1 or (role_rows and role_rows[0]["key"] != "guest")
     role_cols = " Peranan |" if multi_role else ""
     role_sep = " :--- |" if multi_role else ""
-    lines.append(f"| # |{role_cols} Halaman | URL | HTTP | Verdict AI | Isu | Isyarat teknikal | Bukti skrin |")
-    lines.append(f"| :- |{role_sep} :--- | :--- | :--- | :--- | :--- | :--- | :--- |")
+    prod_cols = " URL Production |" if prod_url else ""
+    prod_sep = " :--- |" if prod_url else ""
+    lines.append(
+        f"| # |{role_cols} Halaman | URL |{prod_cols} HTTP | Verdict AI | Isu | Isyarat teknikal | Bukti skrin |"
+    )
+    lines.append(f"| :- |{role_sep} :--- | :--- |{prod_sep} :--- | :--- | :--- | :--- | :--- |")
     for page in pages:
         ai = page.get("ai") or {}
         findings = ai.get("findings") or []
@@ -364,9 +397,15 @@ def build_report(result: dict) -> str:
         role_cell = (
             f" {_esc(page.get('role_label') or page.get('role') or 'guest')} |" if multi_role else ""
         )
+        prod_cell = ""
+        if prod_url:
+            prod_link = _prod_page_url(
+                str(page.get("final_url") or page.get("url") or ""), base_url, prod_url
+            )
+            prod_cell = f" [buka]({prod_link})" if prod_link else " -"
         lines.append(
             f"| {page.get('index', '')} |{role_cell} {_esc(_page_label(page))} "
-            f"| `{_esc(page.get('final_url') or page.get('url'))}` "
+            f"| `{_esc(page.get('final_url') or page.get('url'))}` |{prod_cell} "
             f"| {page.get('http_status') if page.get('http_status') is not None else '-'} "
             f"| **{_verdict_badge(str(ai.get('verdict') or 'tidak dinilai'))}** "
             f"| {len(findings)} | {len(signals)} | {shot_cell} |"
@@ -392,6 +431,12 @@ def build_report(result: dict) -> str:
         )
         lines.append("")
         lines.append(f"- **URL:** `{page.get('final_url') or page.get('url')}`")
+        if prod_url:
+            prod_link = _prod_page_url(
+                str(page.get("final_url") or page.get("url") or ""), base_url, prod_url
+            )
+            if prod_link:
+                lines.append(f"- **Semak di production (manual):** [{prod_link}]({prod_link})")
         http_status = page.get("http_status")
         metrics = page.get("metrics") or {}
         lines.append(
@@ -559,6 +604,7 @@ def run_qa_audit(
     keep_docker: bool | None = None,
     wait_seconds: int | None = None,
     roles: list[str] | None = None,
+    prod_url: str | None = None,
     progress=None,
 ) -> dict:
     """Jalankan Fasa 8 penuh. Returns dict hasil (ok, report_path, pages, error, cleanup...)."""
@@ -571,6 +617,7 @@ def run_qa_audit(
         "project_name": project_dir.name,
         "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "base_url": "",
+        "prod_url": (prod_url or os.getenv("QA_PROD_URL", "") or "").strip(),
         "compose_file": "",
         "compose_project_name": "",
         "docker_version": "",
@@ -794,6 +841,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--max-pages", type=int, default=None, help="Had halaman (lalai 12; 0 = semua sehingga 60).")
     parser.add_argument("--base-url", default=None, help="URL asas khusus (lalai: teka dari port compose).")
+    parser.add_argument(
+        "--prod-url",
+        default=None,
+        help="URL production (cth https://bijakenglish.imat.my/) untuk dipautkan dalam laporan sebagai "
+        "semakan manual Tuan. Tool TIDAK melawat production.",
+    )
     parser.add_argument("--compose-file", default=None, help="Fail compose khusus (lalai: *.prod.yml, kemudian *.yml).")
     parser.add_argument("--no-ai", action="store_true", help="Matikan semakan visual AI (DOM/telemetry sahaja).")
     parser.add_argument("--keep-docker", action="store_true", help="Jangan bersihkan Docker selepas audit.")
@@ -828,6 +881,7 @@ def main(argv: list[str] | None = None) -> int:
         keep_docker=True if args.keep_docker else None,
         wait_seconds=args.wait_seconds,
         roles=parse_roles(args.roles),
+        prod_url=args.prod_url,
         progress=None if args.quiet else (lambda msg: print(msg, flush=True)),
     )
     print("\n" + voice_summary(result))

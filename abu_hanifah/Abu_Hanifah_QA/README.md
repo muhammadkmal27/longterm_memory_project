@@ -113,6 +113,7 @@ python qa_audit.py --project "C:\path\projek" --keep-docker
 | `--wait-seconds N` | Had masa menunggu pelayan sedia (lalai 180s) |
 | `--quiet` | Kurangkan cetakan kemajuan |
 | `--roles guest,free,paid` | Peranan untuk diaudit (lalai `guest` sahaja). Lihat bahagian **Peranan (Roles)** di bawah |
+| `--prod-url <URL>` | URL production untuk **dipautkan sahaja** dalam laporan (semakan manual Tuan). Tool **tidak** melawat production — tiada crawl, tiada tangkapan skrin, tiada trafik |
 
 ---
 

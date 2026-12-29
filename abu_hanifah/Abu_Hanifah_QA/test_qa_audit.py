@@ -174,7 +174,7 @@ services:
     def test_candidate_base_urls_from_ports_and_env(self) -> None:
         info = {"ports": [8000, 80]}
         urls = qa_docker.candidate_base_urls(info)
-        self.assertEqual(urls[0], "http://localhost:80")
+        self.assertEqual(urls[0], "http://localhost")
         self.assertEqual(urls[1], "http://localhost:8000")
         self.assertEqual(
             qa_docker.candidate_base_urls(info, env_url="http://localhost:3000")[0],
@@ -229,6 +229,23 @@ class TestVisualVerdictAndReport(unittest.TestCase):
         self.assertFalse(qa_visual.is_crawlable("http://localhost:8000/app.js", base))
         self.assertFalse(qa_visual.is_crawlable("http://localhost:8000/logout", base))
         self.assertFalse(qa_visual.is_crawlable("http://localhost:8000/api/users", base))
+
+    def test_is_crawlable_ignores_default_ports(self) -> None:
+        self.assertTrue(qa_visual.is_crawlable("http://localhost:80/promo", "http://localhost"))
+        self.assertTrue(qa_visual.is_crawlable("http://localhost/promo", "http://localhost:80"))
+        self.assertFalse(qa_visual.is_crawlable("http://localhost:8080/promo", "http://localhost:80"))
+        self.assertTrue(
+            qa_visual.is_crawlable("https://bijakenglish.imat.my/video", "https://bijakenglish.imat.my:443")
+        )
+
+    def test_candidate_base_urls_omits_default_port_80(self) -> None:
+        urls = qa_docker.candidate_base_urls({"ports": [80]})
+        self.assertEqual(urls[0], "http://localhost")
+        self.assertIn("http://localhost:8000", urls)
+        self.assertNotIn("http://localhost:80", urls)
+
+    def test_candidate_base_urls_keeps_non_default_port(self) -> None:
+        self.assertEqual(qa_docker.candidate_base_urls({"ports": [8081]})[0], "http://localhost:8081")
 
     def test_parse_ai_verdict_valid_fenced_and_invalid(self) -> None:
         raw = (
@@ -338,6 +355,15 @@ class TestRoles(unittest.TestCase):
         self.assertIn("Berbayar", paid["label"])
         self.assertTrue(paid["storage_state"].endswith("paid_state.json"))
 
+    def test_normalized_host_ignores_default_ports(self) -> None:
+        import qa_roles
+
+        self.assertEqual(qa_roles._normalized_host("http://localhost:80/subscription"), "localhost")
+        self.assertEqual(qa_roles._normalized_host("http://localhost/subscription"), "localhost")
+        self.assertEqual(qa_roles._normalized_host("https://bijakenglish.imat.my/"), "bijakenglish.imat.my")
+        self.assertEqual(qa_roles._normalized_host("http://localhost:8081/"), "localhost:8081")
+        self.assertEqual(qa_roles._normalized_host("https://dev.toyyibpay.com/x"), "dev.toyyibpay.com")
+
     def test_prepare_role_sessions_guest_only_is_read_only(self) -> None:
         import qa_roles
 
@@ -392,6 +418,46 @@ class TestRoles(unittest.TestCase):
         report = qa_audit.build_report(_result([_page(1), _page(2)]))
         self.assertIn("| # | Halaman | URL |", report)
         self.assertNotIn("Peranan diuji", report)
+
+    def test_report_prod_url_links_each_page_and_notes_manual_check(self) -> None:
+        pages = [_page(1), _page(2)]
+        pages[0]["url"] = pages[0]["final_url"] = "http://localhost:8000/promo"
+        result = _result(pages)
+        result["prod_url"] = "https://bijakenglish.imat.my/"
+        result["base_url"] = "http://localhost:8000"
+        report = qa_audit.build_report(result)
+        self.assertIn("| URL production (semakan manual) | [https://bijakenglish.imat.my]", report)
+        self.assertIn("| URL Production |", report)
+        self.assertIn("[buka](https://bijakenglish.imat.my/promo)", report)
+        self.assertIn("[buka](https://bijakenglish.imat.my/p2)", report)
+        self.assertIn("- **Semak di production (manual):** [https://bijakenglish.imat.my/promo]", report)
+        self.assertIn("tidak** melawat production", report)
+        # Setiap baris dalam setiap jadual mesti ada bilangan kolum sama dengan headernya.
+        block: list[str] = []
+        for ln in report.splitlines() + [""]:
+            if ln.startswith("|"):
+                block.append(ln)
+                continue
+            if block:
+                expected = block[0].count("|")
+                for row in block:
+                    self.assertEqual(row.count("|"), expected, row)
+                block = []
+        self.assertIn("| [buka](https://bijakenglish.imat.my/promo) | 200 |", report)
+
+    def test_report_without_prod_url_has_no_prod_columns(self) -> None:
+        report = qa_audit.build_report(_result([_page(1)]))
+        self.assertNotIn("URL Production", report)
+        self.assertNotIn("Semakan production", report)
+        self.assertNotIn("Semak di production", report)
+
+    def test_prod_page_url_maps_subpath_base(self) -> None:
+        self.assertEqual(
+            qa_audit._prod_page_url("http://localhost:8000/app/promo", "http://localhost:8000/app", "https://x.my/"),
+            "https://x.my/promo",
+        )
+        self.assertEqual(qa_audit._prod_page_url("http://localhost/", "http://localhost", "https://x.my/"), "https://x.my/")
+        self.assertEqual(qa_audit._prod_page_url("http://localhost/a", "http://localhost", ""), "")
 
     def test_prune_old_screenshots_keeps_recent_and_removes_old(self) -> None:
         import os

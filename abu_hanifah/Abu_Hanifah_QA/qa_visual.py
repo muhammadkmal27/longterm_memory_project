@@ -100,6 +100,20 @@ def normalize_url(url: str) -> str:
     return urlunparse((parsed.scheme.lower(), parsed.netloc.lower(), path, "", "", ""))
 
 
+def _url_host_key(url: str) -> str:
+    """host[:port] tanpa port lalai (http:80 / https:443) supaya localhost:80 == localhost."""
+    parsed = urlparse(url or "")
+    host = (parsed.hostname or "").lower()
+    try:
+        port = parsed.port
+    except ValueError:
+        port = None
+    default_port = 443 if parsed.scheme == "https" else 80
+    if port and port != default_port:
+        return f"{host}:{port}"
+    return host
+
+
 def is_crawlable(url: str, base_url: str) -> bool:
     """Hanya pautan dalam origin sama yang munasabah untuk halaman UI."""
     if not url:
@@ -108,7 +122,7 @@ def is_crawlable(url: str, base_url: str) -> bool:
         return False
     base = urlparse(base_url)
     target = urlparse(url)
-    if target.netloc.lower() != base.netloc.lower():
+    if _url_host_key(url) != _url_host_key(base_url):
         return False
     if _SKIP_PATH_RE.search(target.path or ""):
         return False
@@ -137,7 +151,7 @@ def discover_sitemap_urls(base_url: str, limit: int = 40) -> list[str]:
         if not u:
             continue
         parsed = urlparse(u)
-        if parsed.netloc.lower() != base.netloc.lower():
+        if _url_host_key(u) != _url_host_key(base_url):
             u = normalize_url(urlunparse((base.scheme or "http", base.netloc, parsed.path or "/", "", "", "")))
         if u and is_crawlable(u, base_url) and u not in out:
             out.append(u)

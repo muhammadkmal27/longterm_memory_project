@@ -242,9 +242,9 @@ def candidate_base_urls(info: dict, env_url: str | None = None) -> list[str]:
         key=lambda p: (_HOST_PORT_PREF.index(p) if p in _HOST_PORT_PREF else 99, p),
     )
     for port in ports:
-        add(f"http://localhost:{port}")
+        add("http://localhost" if port == 80 else f"http://localhost:{port}")
     for port in (3000, 8000, 8080, 80):
-        add(f"http://localhost:{port}")
+        add("http://localhost" if port == 80 else f"http://localhost:{port}")
     return urls
 
 

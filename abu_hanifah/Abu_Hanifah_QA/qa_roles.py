@@ -20,6 +20,20 @@ import time
 from pathlib import Path
 from urllib.parse import urlparse
 
+
+def _normalized_host(url: str) -> str:
+    """Host[:port] tanpa port lalai (http:80 / https:443) — elak localhost:80 != localhost."""
+    parsed = urlparse(url or "")
+    host = (parsed.hostname or "").lower()
+    try:
+        port = parsed.port
+    except ValueError:
+        port = None
+    default_port = 443 if parsed.scheme == "https" else 80
+    if port and port != default_port:
+        return f"{host}:{port}"
+    return host
+
 VIEWPORT = {"width": 1440, "height": 900}
 
 ROLE_LABELS = {
@@ -144,13 +158,12 @@ def _pay_toyyibpay_sandbox(page, base_url: str, timeout_s: float = 180.0, progre
     klik butang `Proceed to <bank>` -> halaman **Bank Simulator** -> klik `Success` ->
     redirect ke `success_url` aplikasi (cth `/subscription?success=1&...`).
     """
-    base_host = urlparse(base_url).netloc.lower()
+    base_host = _normalized_host(base_url)
     deadline = time.time() + timeout_s
     step = 0
     while time.time() < deadline:
         current = page.url
-        host = urlparse(current).netloc.lower()
-        if host == base_host:
+        if _normalized_host(current) == base_host:
             _log(progress, f"Role paid: kembali ke aplikasi ({current[:120]}).")
             return True
         step += 1
