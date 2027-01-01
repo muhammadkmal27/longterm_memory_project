@@ -38,7 +38,9 @@ Get-ScheduledTask -TaskName "AbuHanifahThreadsAI" -ErrorAction SilentlyContinue
 
 > **Nota Kempen 2.0 (Auto-Like):** task `AbuHanifahThreadsLike` berjalan setiap 2 jam pada minit :50
 > (posting 1.0 pada :20) — ia **hanya Like**, tiada post/komen, dan menunggu `threads_profile` bebas
-> jika posting sedang berjalan. Untuk semak: `Get-ScheduledTaskInfo -TaskName "AbuHanifahThreadsLike"`.
+> jika posting sedang berjalan. **Hanya post utama (root) di-like** — calon jenis balasan (reply)
+> dilangkau (`REPLY_SKIP_STATUS`) dan butang Like diskop kepada kad post calon sahaja.
+> Untuk semak: `Get-ScheduledTaskInfo -TaskName "AbuHanifahThreadsLike"`.
 
 > **Nota Kempen 2.0 (Auto-Komen):** task `AbuHanifahThreadsComment` berjalan setiap 1 jam pada minit :25.
 > Ia mengomen copywriting tetap pada post yang telah di-like sahaja (maks 3 komen/pusingan,

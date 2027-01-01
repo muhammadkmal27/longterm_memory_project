@@ -38,6 +38,7 @@ if hasattr(sys.stdout, "reconfigure"):
 import config
 from engagement_filter import classify_posts, content_looks_malaysian
 from liker import (
+    REPLY_SKIP_STATUS,
     check_profile_based_in,
     collect_posts,
     get_own_username,
@@ -225,6 +226,10 @@ def run_once(
                 continue
 
             ok, status = open_post_and_like(ctx, c["post_url"], dry_run=False)
+            if not ok and status == REPLY_SKIP_STATUS:
+                c["action"] = "skip (post balasan/reply, bukan post utama)"
+                print(f"    [SKIP] @{c['username']} â€” post balasan (reply) dalam thread orang lain â€” dilangkau")
+                continue
             if ok and status == "sudah disukai":
                 c["action"] = "sudah disukai (tiada klik)"
                 print(f"    [SKIP] @{c['username']} — sudah disukai sebelum ini")

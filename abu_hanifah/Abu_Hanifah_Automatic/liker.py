@@ -53,6 +53,53 @@ _LIKE_VISIBLE = (
     'button:has(svg title:text-is("Like")):visible'
 )
 
+# Butang Like yang SKOP kepada kad post TARGET (mengandungi pautan /post/<id>).
+# Halaman post jenis balasan (reply) memaparkan post induk (root) di atas; butang
+# Like pertama di halaman ialah milik post induk — jangan klik butang itu.
+_TARGET_LIKE_JS = """(postId) => {
+  document.querySelectorAll('[data-abu-target-like]').forEach(el => el.removeAttribute('data-abu-target-like'));
+  if (!postId) return '';
+  const btns = Array.from(document.querySelectorAll('[role=button],button')).filter(el => {
+    const t = el.querySelector('svg title');
+    return t && (t.textContent === 'Like' || t.textContent === 'Unlike')
+      && el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0;
+  });
+  const target = btns.find(el => {
+    const card = el.closest('div[data-pressable-container="true"]');
+    if (!card) return false;
+    return Array.from(card.querySelectorAll('a[href]'))
+      .some(a => (a.getAttribute('href') || '').indexOf('/post/' + postId) !== -1);
+  });
+  if (!target) return '';
+  target.setAttribute('data-abu-target-like', '1');
+  return target.querySelector('svg title').textContent;
+}"""
+_TARGET_LIKE_SELECTOR = '[data-abu-target-like="1"]'
+REPLY_SKIP_STATUS = "post balasan (reply) - bukan post utama"
+
+
+def _post_id_from_url(post_url: str) -> str:
+    match = re.search(r"/post/([A-Za-z0-9_-]+)", post_url or "")
+    return match.group(1) if match else ""
+
+
+def page_post_is_reply(page, post_url: str) -> bool:
+    """True bila post_url ialah balasan (reply) dalam thread orang lain.
+
+    Auto-like hanya untuk POST UTAMA (root) — balasan ialah 'komen orang' dan
+    thread induknya belum tentu berkaitan (contoh thread tentang sekolah/kursus).
+    """
+    post_id = _post_id_from_url(post_url)
+    if not post_id:
+        return False
+    try:
+        from commenter import resolve_root_post
+
+        root = resolve_root_post(page.content(), post_id)
+    except Exception:
+        return False
+    return bool(root and root[0] and root[0] != post_id)
+
 
 # ---------------------------------------------------------------------------
 # Profil Chrome dikongsi dengan kempen posting (elak konflik)
@@ -373,7 +420,15 @@ def check_profile_based_in(context, username: str) -> tuple[str, str]:
 # ---------------------------------------------------------------------------
 
 def open_post_and_like(context, post_url: str, dry_run: bool = False) -> tuple[bool, str]:
-    """Buka halaman post dan tekan Like. Returns (ok, status).
+    """Buka halaman post dan tekan Like pada KAD POST TARGET sahaja.
+
+    Post yang di-like mungkin ialah komen/balasan (reply) dalam sesuatu thread.
+    Halaman permalinknya memaparkan post induk di atas sekali, jadi butang Like
+    pertama dalam halaman ialah milik post induk — kita tidak boleh klik itu.
+    Balasan (reply) terus DILANGKAU (REPLY_SKIP_STATUS): auto-like hanya untuk
+    post utama (root), bukan komen orang dalam thread tak berkaitan.
+    Butang Like dicari dalam kad yang mengandungi pautan /post/<id> post target.
+    Returns (ok, status).
 
     Dalam mod dry_run: hanya semak status Like semasa tanpa menekan butang.
     """
@@ -382,19 +437,22 @@ def open_post_and_like(context, post_url: str, dry_run: bool = False) -> tuple[b
         page = context.new_page()
         page.goto(post_url, wait_until="domcontentloaded", timeout=config.PAGE_TIMEOUT_MS)
         page.wait_for_timeout(3500)
-        state = page.evaluate(_FIRST_LIKE_STATE_JS)
+        post_id = _post_id_from_url(post_url)
+        if page_post_is_reply(page, post_url):
+            return False, REPLY_SKIP_STATUS
+        state = page.evaluate(_TARGET_LIKE_JS, post_id)
         if state == "Unlike":
             return True, "sudah disukai"
         if state != "Like":
-            return False, "butang Like tidak dijumpai"
+            return False, "butang Like post target tidak dijumpai"
         if dry_run:
             return True, "dry-run (belum ditekan)"
 
-        page.locator(_LIKE_VISIBLE).first.click(timeout=6000)
+        page.locator(_TARGET_LIKE_SELECTOR).first.click(timeout=6000)
         deadline = time.time() + 6
         while time.time() < deadline:
             page.wait_for_timeout(600)
-            if page.evaluate(_FIRST_LIKE_STATE_JS) == "Unlike":
+            if page.evaluate(_TARGET_LIKE_JS, post_id) == "Unlike":
                 return True, "like berjaya"
         return False, "status Like tidak bertukar kepada Unlike"
     except Exception as exc:  # noqa: BLE001

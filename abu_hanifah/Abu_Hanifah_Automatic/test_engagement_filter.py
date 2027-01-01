@@ -236,7 +236,7 @@ class TestCampaignRunner(unittest.TestCase):
         custom = pick_queries(data, 2, ["kelas english dewasa"])
         self.assertEqual(custom, ["kelas english dewasa"])
 
-    def _run_with_mocks(self, tmp: Path, dry_run: bool, decisions: dict, malaysia: dict, max_likes=1):
+    def _run_with_mocks(self, tmp: Path, dry_run: bool, decisions: dict, malaysia: dict, max_likes=1, like_result=(True, "like berjaya")):
         """Run run_once with mocked browser/AI and return (ok, like_mock, history)."""
         posts = [
             {
@@ -265,7 +265,7 @@ class TestCampaignRunner(unittest.TestCase):
             )
             yield SimpleNamespace(new_page=MagicMock(return_value=page), close=MagicMock())
 
-        like_mock = MagicMock(return_value=(True, "like berjaya"))
+        like_mock = MagicMock(return_value=like_result)
         with (
             patch.object(config, "ENGAGEMENT_FILE", tmp / "history.json"),
             patch("engagement_campaign.logger") as logger_mock,
@@ -317,6 +317,30 @@ class TestCampaignRunner(unittest.TestCase):
         # Log kempen 2.0 mesti melalui logger khas (bukan logging root -> bot_activity.log)
         logger_mock.info.assert_called_once()
 
+    def test_live_skips_reply_post_without_recording_like(self) -> None:
+        """Calon balasan (reply) dilangkau: tiada like direkod, tiada amaran gagal."""
+        from liker import REPLY_SKIP_STATUS
+
+        decisions = {
+            1: {"like": True, "intent": "looking_for_class", "reason": "Bertanya kelas", "source": "ai"},
+            2: {"like": False, "intent": "advertisement", "reason": "Iklan", "source": "ai"},
+        }
+        with tempfile.TemporaryDirectory() as td:
+            ok, like_mock, history, logger_mock = self._run_with_mocks(
+                Path(td), dry_run=False, decisions=decisions,
+                malaysia=("malaysia", "Malaysia"),
+                like_result=(False, REPLY_SKIP_STATUS),
+            )
+        self.assertTrue(ok)
+        like_mock.assert_called_once()
+        self.assertEqual(history["likes"], [])
+        self.assertEqual(
+            history["seen"]["/@candidate_ok/post/OK"]["action"],
+            "skip (post balasan/reply, bukan post utama)",
+        )
+        logger_mock.warning.assert_not_called()
+        logger_mock.info.assert_not_called()
+
     def test_live_skips_when_based_in_not_malaysia(self) -> None:
         decisions = {
             1: {"like": True, "intent": "looking_for_class", "reason": "Bertanya kelas", "source": "ai"},
@@ -352,6 +376,116 @@ class TestCampaignRunner(unittest.TestCase):
         self.assertFalse(ec.logger.propagate)
         self.assertNotEqual(ec.logger.name, "root")
         self.assertTrue(str(ec.config.ENGAGEMENT_LOG_FILE).endswith("engagement_activity.log"))
+
+
+class TestLikeTargetsThePostItself(unittest.TestCase):
+    """Like mesti kena pada kad post yang dipilih, bukan post induk (root) thread."""
+
+    def _fake_context(self, states: list[str]):
+        """states = senarai status yang dipulangkan oleh _TARGET_LIKE_JS setiap panggilan."""
+        page = MagicMock()
+        page.evaluate.side_effect = list(states)
+        locator = MagicMock()
+        page.locator.return_value = locator
+        ctx = MagicMock()
+        ctx.new_page.return_value = page
+        return ctx, page, locator
+
+    def test_post_id_extracted_from_permalink(self) -> None:
+        from liker import _post_id_from_url
+
+        self.assertEqual(_post_id_from_url("https://www.threads.com/@nrlamera/post/Dhm_z4hGAfX"), "Dhm_z4hGAfX")
+        self.assertEqual(_post_id_from_url("https://www.threads.com/@a/post/ABC/"), "ABC")
+        self.assertEqual(_post_id_from_url("https://www.threads.com/@a"), "")
+
+    def test_like_scoped_to_target_card_and_verified(self) -> None:
+        from liker import _TARGET_LIKE_SELECTOR, open_post_and_like
+
+        url = "https://www.threads.com/@khadijahrosli_/post/DhnQiMwH4bY"
+        ctx, page, locator = self._fake_context(["Like", "Unlike"])
+        with (
+            patch("liker.page_post_is_reply", return_value=False),
+            patch("liker.time.sleep"),
+        ):
+            ok, status = open_post_and_like(ctx, url, dry_run=False)
+        self.assertTrue(ok)
+        self.assertEqual(status, "like berjaya")
+        # Butang Like yang diklik ialah butang yang ditanda dalam kad post target.
+        page.locator.assert_called_once_with(_TARGET_LIKE_SELECTOR)
+        locator.first.click.assert_called_once()
+        # JS skop kad dipanggil dengan ID post target (bukan butang Like pertama halaman).
+        first_call = page.evaluate.call_args_list[0]
+        self.assertEqual(first_call.args[1], "DhnQiMwH4bY")
+
+    def test_reply_post_is_skipped_without_clicking(self) -> None:
+        """Balasan (reply) dilangkau — jangan like post induk thread orang lain."""
+        from liker import REPLY_SKIP_STATUS, open_post_and_like
+
+        url = "https://www.threads.com/@nrlamera/post/Dhm_z4hGAfX"
+        ctx, page, locator = self._fake_context([])
+        with patch("liker.page_post_is_reply", return_value=True):
+            ok, status = open_post_and_like(ctx, url, dry_run=False)
+        self.assertFalse(ok)
+        self.assertEqual(status, REPLY_SKIP_STATUS)
+        page.evaluate.assert_not_called()
+        page.locator.assert_not_called()
+        locator.first.click.assert_not_called()
+
+    def test_page_post_is_reply_detects_child_post(self) -> None:
+        from types import SimpleNamespace
+        from liker import page_post_is_reply
+
+        def post(code: str, pk: str, user: str, reply_to: str = "") -> dict:
+            return {
+                "code": code,
+                "pk": pk,
+                "user": {"username": user},
+                "text_post_app_info": {"reply_to_post_id": reply_to or None},
+            }
+
+        data = {"require": {"data": {"posts": [
+            post("ROOT1", "1001", "nnurulatikahh"),
+            post("REPLY2", "1002", "nrlamera", "1001"),
+        ]}}}
+        html = '<script type="application/json">' + json.dumps(data) + "</script>"
+        page = SimpleNamespace(content=lambda: html)
+        self.assertTrue(page_post_is_reply(page, "https://www.threads.com/@nrlamera/post/REPLY2"))
+        self.assertFalse(page_post_is_reply(page, "https://www.threads.com/@nnurulatikahh/post/ROOT1"))
+        self.assertFalse(page_post_is_reply(SimpleNamespace(content=lambda: "<html></html>"), "https://x/@a/post/ABC"))
+
+    def test_missing_target_like_button_fails_without_clicking(self) -> None:
+        from liker import open_post_and_like
+
+        url = "https://www.threads.com/@khadijahrosli_/post/DhnQiMwH4bY"
+        ctx, page, locator = self._fake_context([""])
+        with patch("liker.page_post_is_reply", return_value=False):
+            ok, status = open_post_and_like(ctx, url, dry_run=False)
+        self.assertFalse(ok)
+        self.assertIn("post target", status)
+        page.locator.assert_not_called()
+        locator.first.click.assert_not_called()
+
+    def test_already_liked_target_returns_sudah_disukai(self) -> None:
+        from liker import open_post_and_like
+
+        url = "https://www.threads.com/@khadijahrosli_/post/DhnQiMwH4bY"
+        ctx, page, _locator = self._fake_context(["Unlike"])
+        with patch("liker.page_post_is_reply", return_value=False):
+            ok, status = open_post_and_like(ctx, url, dry_run=False)
+        self.assertTrue(ok)
+        self.assertEqual(status, "sudah disukai")
+        page.locator.assert_not_called()
+
+    def test_dry_run_does_not_click(self) -> None:
+        from liker import open_post_and_like
+
+        url = "https://www.threads.com/@khadijahrosli_/post/DhnQiMwH4bY"
+        ctx, page, _locator = self._fake_context(["Like"])
+        with patch("liker.page_post_is_reply", return_value=False):
+            ok, status = open_post_and_like(ctx, url, dry_run=True)
+        self.assertTrue(ok)
+        self.assertIn("dry-run", status)
+        page.locator.assert_not_called()
 
 
 if __name__ == "__main__":

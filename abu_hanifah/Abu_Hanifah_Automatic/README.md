@@ -318,6 +318,15 @@ Hanya `Based in: Malaysia` diluluskan. Jika profil tiada tetapan lokasi (`Not sh
 kandungan berbahasa Melayu Malaysia digunakan sebagai ganti; jika tiada juga → SKIP.
 Negara lain (cth `Based in: Georgia`, `Indonesia`) → SKIP.
 
+**Hanya post utama (root) sahaja — balasan (reply) dilangkau:** halaman permalink sesuatu balasan
+(reply) memaparkan post induk (root) di atas sekali, jadi butang Like pertama di halaman itu milik
+post induk. Untuk elak tersalah like post induk thread orang lain (contoh thread tentang sekolah /
+kursus yang tiada kaitan dengan English), sistem:
+1. Membaca JSON thread (`resolve_root_post`) — jika post calon ialah **balasan (reply)**, ia
+   **dilangkau** (`skip (post balasan/reply, bukan post utama)`); tiada like, tiada komen.
+2. Mengehadkan butang Like kepada **kad post calon sahaja** (`data-abu-target-like`, ikut pautan
+   `/post/<id>`), bukan butang Like pertama di halaman — jadi like sentiasa kena post yang betul.
+
 **Scan berterusan?** Tidak — lebih selamat & menjimatkan: setiap pusingan carian menggunakan query
 BM (*nak cari kelas english, kelas english dewasa, macam mana nak praktis english, nak improve
 english, belajar english sendiri, nak fasih english, cari kelas english, praktis speaking english,
