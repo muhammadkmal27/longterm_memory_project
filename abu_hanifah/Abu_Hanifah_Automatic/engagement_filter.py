@@ -38,11 +38,22 @@ suka (LIKE = true) HANYA jika post itu:
 NOTA PENTING: Soalan ibu bapa tentang mengajar anak English = LIKE (soalan ikhlas).
 Iklan kelas English untuk kanak-kanak oleh guru/pusat tuisyen = SKIP (promosi).
 
+SYARAT WAJIB — TOPIK MESTI TENTANG BAHASA INGGERIS:
+Post MESTI jelas bertanya tentang belajar / mengajar / praktis BAHASA INGGERIS.
+- Jika post hanya bertanya tentang pembelajaran umum kanak-kanak (ABC, nombor, menulis, membaca,
+  alphabet, aplikasi belajar anak, tuisyen umum) TANPA kaitan dengan bahasa Inggeris → SKIP.
+- Soalan pendapat / perbincangan umum (contoh: "korang rasa...", "curious nak tahu opinion parents
+  lain", "setuju tak") yang bukan bertanya cara/tempat belajar English → SKIP (engagement bait).
+
 TOLAK (LIKE = false) jika:
 - IKLAN / PROMOSI: guru, pusat tuisyen, atau sesiapa yang menawarkan kelas English, membuka slot
   pendaftaran, minta "DM", "boleh comment", "saya ajar", "kelas saya", ada harga/yuran/diskaun/promo,
   pautan pendaftaran, atau nombor telefon/WhatsApp. Contoh ayat: "Teacher dah buka slot pendaftaran
   kelas English untuk dewasa...", "Siapa nak bertutur... saya ajar", "Kelas English percuma... daftar sekarang".
+- Promosi tersembunyi / "soft promo": akaun yang menyebut produk, aplikasi, kelas, website atau
+  perkhidmatan SENDIRI walaupun bertanya (contoh: "apps saya berbayar sebab sentiasa up-to-date",
+  "produk saya", "kelas saya"). → SKIP.
+- Soalan pendapat umum / engagement bait yang tidak bertanya tentang belajar English. → SKIP.
 - Bukan tentang belajar English (contoh: kelas bahasa Korea, matematik, jualan produk, cari kerja, cinta).
 - Post berbahasa Indonesia / jelas dari negara lain (contoh: "les privat", "bimbel", "mau nawarin",
   "Warga Kalasan", "SD SMP SMA", "Jakarta", "Bandung").
@@ -69,6 +80,10 @@ CONTOH LATIHAN (wajib ikut corak ini):
   -> {"like": false, "intent": "advertisement", "reason": "Guru menawarkan perkhidmatan mengajar (promosi)."}
 [SKIP] "Mau nawarin kursus untuk TK, SD, SMP SMA dan DEWASA / bimbel, bisa offline bisa online"
   -> {"like": false, "intent": "advertisement", "reason": "Iklan kursus berbahasa Indonesia / bukan pengguna Malaysia."}
+[SKIP] "Nak tanya ada ke apps belajar anak percuma? Manalah tahu boleh share sebab apps saya berbayar sebab sentiasa up-to-date 😊"
+  -> {"like": false, "intent": "soft_promotion", "reason": "Bertanya aplikasi belajar umum (bukan English) dan menyebut apps sendiri berbayar — promosi tersembunyi."}
+[SKIP] "Dear parents, Korang rasa anak umur 3 tahun dah kena belajar ABC, nombor dan menulis ke? Or biar je dia main dulu sebab kecik lagi?"
+  -> {"like": false, "intent": "engagement_bait", "reason": "Soalan pendapat umum tentang anak belajar ABC/nombor/menulis, bukan tentang belajar English."}
 
 OUTPUT: Balas HANYA JSON tulisan mod chat Responses (tiada teks lain, tiada ```).
 Format:
@@ -83,6 +98,16 @@ _AD_RE = re.compile(
     r"link\s+in\s+bio|wasap|whatsapp|wa\.me|tuisyen|bimbel|les\s+priv(?:at|ate)|kursus|"
     r"jom\s+(?:join|belajar\s+bersama|daftar)|join\s+(?:kelas|group)|"
     r"0?1\d[-\s]?\d{3}[-\s]?\d{4}|01\d{7,8})",
+    re.IGNORECASE,
+)
+
+# Promosi tersembunyi ("soft promo"): menyebut produk/app/kelas/website SENDIRI walaupun
+# ayat nampak seperti soalan. Contoh sebenar yang tersalah lulus dulu (2 Jan 2027):
+#   "Nak tanya ada ke apps belajar anak percuma? ... sebab apps saya berbayar ..."
+_SOFT_PROMO_RE = re.compile(
+    r"\b(?:apps?|aplikasi|produk|kelas|website|web|bisnes|servis|akaun|page|blog|"
+    r"youtube|tiktok|shopee|kedai|kursus|platform|buku|ebook|kandungan)\s+"
+    r"(?:saya|aku|kami|sy|sya|kitorang)\b",
     re.IGNORECASE,
 )
 
@@ -118,6 +143,11 @@ def looks_like_ad(text: str) -> bool:
     return bool(_AD_RE.search(text or ""))
 
 
+def looks_like_soft_promo(text: str) -> bool:
+    """True bila post menyebut produk/aplikasi/kelas SENDIRI (promosi tersembunyi)."""
+    return bool(_SOFT_PROMO_RE.search(text or ""))
+
+
 def content_looks_malaysian(text: str) -> bool:
     """Heuristik kandungan BM Malaysia apabila lokasi profil tidak disetkan."""
     return len(_MALAYSIA_TEXT_RE.findall(text or "")) >= 2
@@ -130,6 +160,8 @@ def heuristic_like(text: str) -> tuple[bool, str, str]:
         return False, "empty", "Teks kosong"
     if looks_like_ad(clean):
         return False, "advertisement", "Corak iklan/promosi dikesan (heuristik)"
+    if looks_like_soft_promo(clean):
+        return False, "soft_promotion", "Promosi tersembunyi dikesan (heuristik)"
     if _SEEK_RE.search(clean):
         return True, "seeking_english", "Corak soalan/carian English dikesan (heuristik)"
     return False, "other", "Tiada corak carian English yang jelas (heuristik)"
@@ -241,10 +273,21 @@ def classify_posts(
                         }
         for item in batch:
             pid = item["id"]
+            text = item.get("text", "")
             if pid in ai_map:
-                results[pid] = {**ai_map[pid], "source": "ai"}
+                decision = {**ai_map[pid], "source": "ai"}
+                # Pagar deterministik: AI kadang tersalah lulus promosi tersembunyi
+                # ("apps saya berbayar", "kelas saya", ...). Sentiasa SKIP.
+                if decision.get("like") and looks_like_soft_promo(text):
+                    decision = {
+                        "like": False,
+                        "intent": "soft_promotion",
+                        "reason": "Promosi tersembunyi dikesan (menyebut produk/aplikasi sendiri).",
+                        "source": "ai",
+                    }
+                results[pid] = decision
             else:
-                like, intent, reason = heuristic_like(item.get("text", ""))
+                like, intent, reason = heuristic_like(text)
                 results[pid] = {
                     "like": like,
                     "intent": intent,

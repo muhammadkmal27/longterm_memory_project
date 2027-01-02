@@ -225,6 +225,40 @@ class TestAiClassification(unittest.TestCase):
         self.assertTrue(result[1]["like"])
         self.assertEqual(result[1]["source"], "heuristic")
 
+    def test_soft_promo_guard_overrides_ai_like(self) -> None:
+        """AI tersalah lulus 'apps saya berbayar' -> pagar deterministik menolaknya."""
+        response = SimpleNamespace(
+            status_code=200,
+            json=lambda: {
+                "choices": [
+                    {
+                        "message": {
+                            "content": '{"decisions":[{"id":1,"like":true,"intent":"seeking_recommendation","reason":"Bertanya apps."}]}'
+                        }
+                    }
+                ]
+            },
+        )
+        posts = [{
+            "id": 1,
+            "username": "learnwithsyaaa",
+            "text": "Nak tanya ada ke apps belajar anak percuma? Manalah tahu boleh share sebab apps saya berbayar sebab sentiasa up-to-date \U0001F60A",
+        }]
+        with patch.object(ef.requests, "post", return_value=response):
+            result = ef.classify_posts(posts, api_key="sk-test", model="deepseek-chat")
+        self.assertFalse(result[1]["like"])
+        self.assertEqual(result[1]["intent"], "soft_promotion")
+
+    def test_soft_promo_detector(self) -> None:
+        self.assertTrue(ef.looks_like_soft_promo("sebab apps saya berbayar sebab sentiasa up-to-date"))
+        self.assertTrue(ef.looks_like_soft_promo("Jom join kelas saya, ada 3 slot lagi"))
+        self.assertTrue(ef.looks_like_soft_promo("produk kami membantu anak membaca"))
+        self.assertFalse(ef.looks_like_soft_promo("nak cari apps belajar english yang percuma"))
+        self.assertFalse(ef.looks_like_soft_promo("macam mana nak ajar anak baca english"))
+        like, intent, _r = ef.heuristic_like("Nak tanya ada ke apps belajar anak percuma? sebab apps saya berbayar")
+        self.assertFalse(like)
+        self.assertEqual(intent, "soft_promotion")
+
 
 class TestCampaignRunner(unittest.TestCase):
     def test_pick_queries_rotates(self) -> None:

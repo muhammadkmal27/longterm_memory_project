@@ -307,9 +307,19 @@ Carian Threads untuk setiap query (Playwright headless, profil threads_profile y
 - **Ibu bapa / penjaga bertanya cara ajar, bantu, atau biasakan anak dengan English**
   (contoh: *"macam mana nak ajar anak membaca bahasa english"*, minta tips/pengalaman ibu bapa lain)
 
+> **SYARAT WAJIB — topik mesti tentang BAHASA INGGERIS.** Post yang hanya bertanya tentang
+> pembelajaran umum kanak-kanak (ABC, nombor, menulis, membaca, alphabet, *apps belajar anak*,
+> tuisyen umum) tanpa kaitan dengan bahasa Inggeris → **SKIP**. Soalan pendapat/perbincangan umum
+> (*"korang rasa..."*, *"curious nak tahu opinion parents lain"*) juga SKIP (engagement bait).
+
 **Kriteria SKIP (ditolak):**
 - Iklan / promosi: guru/pusat tuisyen buka slot pendaftaran, "DM/comment", "saya ajar", harga, diskaun
-- Bukan tentang belajar English (contoh: kelas Mandarin, matematik, cari kerja)
+- **Promosi tersembunyi ("soft promo")**: menyebut produk/aplikasi/kelas/website SENDIRI walaupun
+  bertanya (contoh: *"apps saya berbayar sebab sentiasa up-to-date"*, *"kelas saya"*, *"produk kami"*).
+  Selain arahan dalam prompt AI, ada pagar deterministik `looks_like_soft_promo()` dalam
+  `engagement_filter.py` — walaupun AI kata LIKE, post sebegini dipaksa SKIP (`soft_promotion`).
+- Bukan tentang belajar English (contoh: kelas Mandarin, matematik, jualan produk, cari kerja)
+- Soalan pendapat umum / engagement bait yang bukan bertanya tentang belajar English
 - Berbahasa Indonesia / jelas bukan pengguna Malaysia ("les privat", "bimbel", "mau nawarin", Bandung, dll.)
 - Engagement bait, giveaway, spam
 
