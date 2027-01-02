@@ -12,6 +12,20 @@ import time
 
 import config
 
+# Status bila post yang hendak dikomen sudah dipadam / tidak wujud — satu-satunya
+# kegagalan yang menjadikan post dilangkau secara kekal.
+POST_DELETED_STATUS = "post telah dipadam atau tidak wujud"
+
+# Penanda halaman Threads bila post sudah dipadam (Threads alih ke halaman ini).
+_POST_GONE_MARKERS = (
+    "not all who wander are lost",
+    "the link’s not working or the page is gone",
+    "the link's not working or the page is gone",
+    "this page isn't available",
+    "this content isn't available",
+    "page isn't available",
+)
+
 _REPLY_VISIBLE = (
     'div[role=button]:has(svg title:text-is("Reply")):visible, '
     'button:has(svg title:text-is("Reply")):visible'
@@ -30,6 +44,28 @@ def extract_post_id(post_url: str) -> str:
     """Ambil ID post daripada URL permalink (cth .../post/DhSpFBGI1wU -> DhSpFBGI1wU)."""
     match = re.search(r"/post/([A-Za-z0-9_-]+)", post_url or "")
     return match.group(1) if match else ""
+
+
+def _post_page_gone(page, post_code: str) -> bool:
+    """True jika halaman tidak lagi memaparkan post `post_code` (dipadam / tidak wujud).
+
+    Bila post dipadam, Threads mengalih (redirect) ke halaman profil atau halaman
+    "the page is gone" — URL akhir tidak lagi mengandungi `/post/<code>`.
+    """
+    code = (post_code or "").strip().lower()
+    if not code:
+        return False
+    try:
+        url = (page.url or "").lower()
+    except Exception:
+        url = ""
+    if f"/post/{code}" not in url:
+        return True
+    try:
+        text = (page.inner_text("body") or "").lower()
+    except Exception:
+        text = ""
+    return any(marker in text for marker in _POST_GONE_MARKERS)
 
 
 def _walk_posts(node, out: list) -> None:
@@ -262,10 +298,14 @@ def open_post_and_comment(
         page.goto(post_url, wait_until="domcontentloaded", timeout=config.PAGE_TIMEOUT_MS)
         page.wait_for_timeout(3500)
 
+        # Post dipadam / tidak wujud? Hanya kes ini yang dilangkau secara kekal.
+        target_code = extract_post_id(post_url)
+        if _post_page_gone(page, target_code):
+            return False, POST_DELETED_STATUS
+
         # Post yang di-like mungkin ialah komen (reply) dalam sesuatu thread.
         # Kita mengomen pada POST UTAMA (root) thread itu, bukan pada komen tersebut.
         target_url = post_url
-        target_code = extract_post_id(post_url)
         try:
             root = resolve_root_post(page.content(), target_code)
         except Exception:
@@ -274,6 +314,8 @@ def open_post_and_comment(
             root_url = f"{config.THREADS_URL}/@{root[1]}/post/{root[0]}"
             page.goto(root_url, wait_until="domcontentloaded", timeout=config.PAGE_TIMEOUT_MS)
             page.wait_for_timeout(3500)
+            if _post_page_gone(page, root[0]):
+                return False, POST_DELETED_STATUS
             target_url = root_url
 
         own = (own_username or "").strip().lstrip("@")

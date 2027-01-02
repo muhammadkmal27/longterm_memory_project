@@ -27,9 +27,9 @@ Sistem automasi hantaran promosi ke **Threads** khas untuk mempromosikan **Bijak
 | **Apa yang dibuat di Threads** | Cipta post baharu (teks + imej) di akaun sendiri | Cari post melalui 12 query BM, like post yang lulus | Buka permalink post di-like, balas (Reply) dengan copywriting |
 | **Sumber kandungan** | DeepSeek jana ayat baharu setiap jam (3 variasi `variasi_iklan.md` + `templates_v*.py`) | Tiada kandungan dijana — hanya **penilaian** post orang lain | **Satu copywriting tetap** dalam `config.COMMENT_TEXT` (tiada AI) |
 | **Guna AI?** | ✅ Ya — DeepSeek jana ayat segar setiap pusingan | ✅ Ya — DeepSeek nilai LIKE/SKIP (batch JSON) + fallback heuristik | ❌ Tidak — teks sama untuk semua post |
-| **Sasaran / penapis** | Tiada (post iklan ke akaun sendiri) | Individu **Malaysia** (`Based in: Malaysia` / teks BM Malaysia) yang bertanya tentang kelas English / cara praktis English / cara ajar anak English; **tolak** iklan guru/tuisyen, kandungan Indonesia, engagement bait | Hanya post yang **sudah lulus** Fasa 1 (di-like) — belum dikomen & belum had cubaan |
+| **Sasaran / penapis** | Tiada (post iklan ke akaun sendiri) | Individu **Malaysia** (`Based in: Malaysia` / teks BM Malaysia) yang bertanya tentang kelas English / cara praktis English / cara ajar anak English; **tolak** iklan guru/tuisyen, kandungan Indonesia, engagement bait | Hanya post yang **sudah lulus** Fasa 1 (di-like) — belum dikomen; gagal sementara dicuba semula, hanya post **dipadam** dilangkau kekal |
 | **Mod lalai** | Automatik (tiada flag perlu) | `--dry-run` (lalai) — perlu `--live` untuk like sebenar | `--dry-run` (lalai) — perlu `--live` untuk komen sebenar |
-| **Had kadar** | 1 post setiap jam (+ jitter ±5 minit) | **Tanpa had like** setiap pusingan (laluan berjadual), jeda **18–40 saat** antara like, semua 12 query dijalankan | **3 komen/pusingan** (tanpa had harian, tiada sekatan waktu), jeda rawak **4–10 minit**, maks 2 cubaan/post, elak komen berganda |
+| **Had kadar** | 1 post setiap jam (+ jitter ±5 minit) | **Tanpa had like** setiap pusingan (laluan berjadual), jeda **18–40 saat** antara like, semua 12 query dijalankan | **3 komen/pusingan** (tanpa had harian, tiada sekatan waktu), jeda rawak **4–10 minit**, gagal sementara dicuba semula tanpa henti (gagal kekal hanya jika post dipadam), elak komen berganda |
 | **Saringan tarikh** | — | Carian **Recent** (hanya post **hari ini**, diutamakan) + carian **Top** | — |
 | **Kekerapan / Task** | Setiap 1 jam pada **:20** — `AbuHanifahThreadsAI` | Setiap 2 jam pada **:50** — `AbuHanifahThreadsLike` | Setiap 1 jam pada **:25** — `AbuHanifahThreadsComment` |
 | **Pelancar** | `MULA_KEMPEN_AI.bat` → `ai_campaign.py --variation 3` | `MULA_LIKE_AI.bat` → `engagement_campaign.py --live --max-likes 0 --queries-per-run 999` | `MULA_KOMEN_AI.bat` → `engagement_comment.py --live --max-comments 3` |
@@ -445,7 +445,8 @@ Setiap pusingan (`engagement_comment.py`, berjadual setiap 1 jam pada :25):
 
 ```
 Baca senarai post yang telah di-LIKE (engagement_history.json)
-  → tapis yang belum dikomen (comment_history.json) + belum had cubaan (maks 2)
+  → tapis yang belum dikomen (comment_history.json) — gagal sementara dicuba semula;
+    hanya post yang telah DIPADAM dilangkau kekal
   → had 3 komen setiap pusingan (tiada had harian, tiada sekatan waktu)
   → jeda RAWAK 4–10 minit antara komen
   → buka permalink post yang di-like → tentukan POST UTAMA (root) thread
@@ -456,6 +457,19 @@ Baca senarai post yang telah di-LIKE (engagement_history.json)
   → semak jika akaun sendiri sudah komen (elak komen berganda)
   → rekod ke comment_history.json; log ke comment_activity.log
 ```
+
+**Gagal sementara vs gagal kekal (post dipadam):**
+- **Gagal sementara** — ralat rangkaian (`net::ERR_CONNECTION_ABORTED`, `ERR_QUIC_PROTOCOL_ERROR`,
+  `ERR_CONNECTION_TIMED_OUT`), *"butang Post tidak dapat ditekan"*, *"kotak komen tidak muncul"*,
+  *"butang Reply tidak dijumpai"*, dsb. — **TIDAK** menggagalkan post. Ia kekal dalam senarai
+  `Belum dikomen` dan **dicuba semula** pada pusingan seterusnya sehingga berjaya.
+  `comment_history.json → attempts[url]` merekod `count` + `status` + `permanent: false`.
+- **Gagal kekal (satu-satunya)** — post telah **dipadam / tidak wujud**. Bila post dipadam,
+  Threads mengalih halaman ke profil atau memaparkan *"the page is gone"*; `commenter._post_page_gone()`
+  mengesannya (`POST_DELETED_STATUS`) dan menanda `attempts[url].permanent = true`. Hanya post ini
+  dilangkau selama-lamanya.
+- Dalam senarai menunggu, post yang belum pernah dicuba didahulukan; post yang kerap gagal
+  diletakkan ke belakang supaya tidak menghalang post baharu.
 
 **Komen sentiasa pada POST UTAMA (root) thread — bukan pada komen orang lain.**
 Banyak post yang di-like oleh Fasa 1 sebenarnya ialah **komen/balasan (reply)** dalam sesuatu thread
@@ -531,8 +545,9 @@ python engagement_comment.py --history
 
 **Tetapan dalam [`config.py`](config.py):** `COMMENT_TEXT`, `COMMENT_MAX_PER_RUN = 3`,
 `COMMENT_DAILY_MAX = 0` (0 = tanpa had harian), `COMMENT_DELAY_MIN_SECONDS = 240`,
-`COMMENT_DELAY_MAX_SECONDS = 600`, `COMMENT_ACTIVE_HOURS = (0, 24)` (tiada sekatan waktu),
-`COMMENT_MAX_ATTEMPTS = 2`.
+`COMMENT_DELAY_MAX_SECONDS = 600`, `COMMENT_ACTIVE_HOURS = (0, 24)` (tiada sekatan waktu).
+Tiada tetapan had cubaan: gagal sementara dicuba semula tanpa henti; hanya post yang telah
+dipadam dilangkau kekal.
 
 ### Modul Fasa 2
 

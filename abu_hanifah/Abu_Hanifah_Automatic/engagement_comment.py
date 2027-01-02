@@ -2,7 +2,9 @@
 
 Aliran setiap pusingan:
   1. Baca senarai post yang telah di-LIKE (engagement_history.json).
-  2. Tapis post yang belum dikomen (comment_history.json) dan belum had cubaan.
+  2. Tapis post yang belum dikomen (comment_history.json). Gagal sementara (rangkaian,
+     butang Post, kotak komen, dll.) TIDAK menggagalkan post secara kekal — ia dicuba
+     semula setiap pusingan. Hanya post yang telah DIPADAM dilangkau kekal.
   3. Kawal kadar seperti manusia: waktu aktif, had harian, had per pusingan,
      jeda rawak 4-10 minit antara komen (elak dianggap spam).
   4. Dalam mod --live: buka setiap post, taip copywriting dalam kotak Reply, tekan Post.
@@ -31,7 +33,7 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
 
 import config
-from commenter import open_post_and_comment
+from commenter import POST_DELETED_STATUS, open_post_and_comment
 from liker import threads_context
 
 # Logger khas kempen 2.0 (komen) — asing daripada bot_activity.log kempen 1.0.
@@ -111,8 +113,36 @@ def comments_today(data: dict, now: datetime | None = None) -> int:
     )
 
 
+def is_deleted_failure(status: str) -> bool:
+    """True bila status bermaksud post telah dipadam / tidak wujud."""
+    return "dipadam" in (status or "").lower()
+
+
+def _attempt_is_permanent(attempt: dict | None) -> bool:
+    """True jika cubaan lepas mengesahkan post telah dipadam (dilangkau kekal)."""
+    if not isinstance(attempt, dict):
+        return False
+    return bool(attempt.get("permanent")) or is_deleted_failure(attempt.get("status", ""))
+
+
+def _attempt_count(attempts: dict, url: str) -> int:
+    entry = attempts.get(url)
+    if not isinstance(entry, dict):
+        return 0
+    try:
+        return int(entry.get("count", 0))
+    except (TypeError, ValueError):
+        return 0
+
+
 def pending_likes(like_data: dict, comment_data: dict) -> list[dict]:
-    """Post di-like yang belum dikomen dan belum mencapai had cubaan."""
+    """Post di-like yang belum dikomen.
+
+    Gagal SEMENTARA (rangkaian, butang Post, kotak komen, dll.) tidak menghalang
+    cubaan semula — post kekal dalam senarai sehingga berjaya dikomen. Hanya post
+    yang disahkan telah DIPADAM (post_permanent) dilangkau kekal. Post yang belum
+    pernah dicuba didahulukan; post yang kerap gagal diletakkan ke belakang.
+    """
     done = commented_keys(comment_data)
     attempts = comment_data.get("attempts", {})
     out: list[dict] = []
@@ -121,10 +151,11 @@ def pending_likes(like_data: dict, comment_data: dict) -> list[dict]:
         url = _key(like.get("post_url", ""))
         if not url or url in seen or url in done:
             continue
-        if int(attempts.get(url, {}).get("count", 0)) >= config.COMMENT_MAX_ATTEMPTS:
+        if _attempt_is_permanent(attempts.get(url)):
             continue
         seen.add(url)
         out.append(like)
+    out.sort(key=lambda item: _attempt_count(attempts, _key(item.get("post_url", ""))))
     return out
 
 
@@ -193,7 +224,7 @@ def run_once(
     if dmax < dmin:
         dmax = dmin
 
-    stats = {"berjaya": 0, "sudah": 0, "gagal": 0, "dry": 0}
+    stats = {"berjaya": 0, "sudah": 0, "gagal": 0, "dipadam": 0, "dry": 0}
     for idx, post in enumerate(selected, 1):
         username = post.get("username", "")
         url = post.get("post_url", "")
@@ -237,15 +268,22 @@ def run_once(
         else:
             key = _key(url)
             prev = comment_data["attempts"].get(key, {})
+            deleted = is_deleted_failure(status)
             comment_data["attempts"][key] = {
-                "count": int(prev.get("count", 0)) + 1,
+                "count": _attempt_count(comment_data["attempts"], key) + 1,
                 "last_attempt": stamp,
                 "status": status,
+                "permanent": deleted,
             }
             save_comment_history(comment_data)
             stats["gagal"] += 1
-            print(f"    [GAGAL] @{username} — {status}")
-            logger.warning("Gagal komen %s: %s", url, status)
+            if deleted:
+                stats["dipadam"] += 1
+                print(f"    [GAGAL KEKAL] @{username} — {status} (post dipadam — dilangkau kekal)")
+                logger.warning("Post dipadam, langkau kekal %s (%s): %s", url, username, status)
+            else:
+                print(f"    [GAGAL] @{username} — {status} (akan cuba semula pada pusingan seterusnya)")
+                logger.warning("Gagal komen %s: %s", url, status)
 
         if idx < len(selected):
             delay = random.uniform(dmin, dmax)
@@ -257,6 +295,7 @@ def run_once(
     print(
         f"\n[+] Pusingan selesai. Diproses: {len(selected)} | Komen berjaya: {stats['berjaya']} | "
         f"Sudah dikomen: {stats['sudah']} | Gagal: {stats['gagal']}"
+        + (f" (post dipadam: {stats['dipadam']})" if stats["dipadam"] else "")
         + (f" | dry-run cadangan: {stats['dry']}" if dry_run else "")
     )
     return True
@@ -304,7 +343,15 @@ def print_status() -> None:
     likes = like_data.get("likes", [])
     comment_data = load_comment_history()
     done = commented_keys(comment_data)
+    attempts = comment_data.get("attempts", {})
     pending = pending_likes(like_data, comment_data)
+    deleted = sum(
+        1
+        for l in likes
+        if _key(l.get("post_url", "")) not in done
+        and _attempt_is_permanent(attempts.get(_key(l.get("post_url", ""))))
+    )
+    retry = sum(1 for l in pending if _attempt_count(attempts, _key(l.get("post_url", ""))) > 0)
     successes = [c for c in comment_data.get("comments", []) if c.get("status") in DONE_STATUSES]
     last_comment = (
         f"@{successes[-1].get('username')} pada {successes[-1].get('timestamp')}"
@@ -314,6 +361,9 @@ def print_status() -> None:
     print(f"Post di-like        : {len(likes)}")
     print(f"Sudah dikomen       : {len(done)}")
     print(f"Belum dikomen       : {len(pending)}")
+    if retry:
+        print(f"  (cuba semula)     : {retry} post gagal sementara — akan dicuba lagi")
+    print(f"Gagal kekal (dipadam): {deleted}")
     daily_cap = int(config.COMMENT_DAILY_MAX or 0)
     daily_text = f"/{daily_cap}" if daily_cap > 0 else " (tanpa had)"
     print(f"Komen hari ini      : {comments_today(comment_data)}{daily_text}")
@@ -332,17 +382,35 @@ def print_history_summary() -> None:
     for c in comment_data.get("comments", []):
         if c.get("status") in DONE_STATUSES:
             done_map[_key(c.get("post_url", ""))] = c
+    attempts = comment_data.get("attempts", {})
     likes = like_data.get("likes", [])
     print("\n=== SEJARAH KEMPEN THREADS 2.0 (LIKE → KOMEN) ===")
     print(f"Jumlah post di-like : {len(likes)}")
     print(f"Sudah dikomen       : {len(done_map)}")
-    print(f"Belum dikomen       : {sum(1 for l in likes if _key(l.get('post_url', '')) not in done_map)}")
+    print(f"Belum dikomen       : {len(pending_likes(like_data, comment_data))}")
+    deleted = sum(
+        1
+        for l in likes
+        if _key(l.get("post_url", "")) not in done_map
+        and _attempt_is_permanent(attempts.get(_key(l.get("post_url", ""))))
+    )
+    if deleted:
+        print(f"Gagal kekal (dipadam): {deleted}")
     if likes:
         print("\nSenarai (terbaharu di bawah):")
         for like in likes:
             key = _key(like.get("post_url", ""))
             c = done_map.get(key)
-            mark = f"KOMEN {c.get('timestamp', '')}" if c else "BELUM"
+            if c:
+                mark = f"KOMEN {c.get('timestamp', '')}"
+            else:
+                att = attempts.get(key) or {}
+                if _attempt_is_permanent(att):
+                    mark = "DIPADAM (dilangkau kekal)"
+                elif _attempt_count(attempts, key) > 0:
+                    mark = f"CUBA SEMULA (gagal {_attempt_count(attempts, key)}x)"
+                else:
+                    mark = "BELUM"
             print(f"  [{mark}] @{like.get('username')} — {_short(like.get('text', ''), 80)}")
     print()
 

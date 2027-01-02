@@ -20,6 +20,8 @@ Memberi status ringkas Kempen Threads 2.0 Fasa 2 (auto-komen) — berapa post di
 - Auto-komen hanya berjalan pada post yang **telah di-like** oleh Fasa 1 (AI filter + Malaysia).
 - Jika post yang di-like itu ialah komen/balasan dalam thread, bot mengomen pada **POST UTAMA (root)** thread itu (bukan pada komen tersebut).
 - Kadar: maks 3 komen/pusingan, tiada had harian / sekatan waktu, jeda rawak 4–10 minit.
+- **Gagal sementara TIDAK menggagalkan post** — ralat rangkaian (`ERR_CONNECTION_*`, `ERR_QUIC_PROTOCOL_ERROR`, `ERR_CONNECTION_TIMED_OUT`), "butang Post tidak dapat ditekan", "kotak komen tidak muncul", dll. akan dicuba semula pada pusingan seterusnya. Status `--status` akan tunjuk `Belum dikomen` + `(cuba semula): N post gagal sementara — akan dicuba lagi`.
+- **Gagal kekal HANYA bila post telah dipadam** (`Gagal kekal (dipadam): N`) — bila post dipadam, Threads alih ke profil / "the page is gone"; post itu dilangkau selama-lamanya.
 - Jika status kata "Belum dikomen" tinggi, ia akan diproses pada pusingan seterusnya (setiap 1 jam pada :25).
 - Log ringkasan larian: `logs\comment_run.log`. Log komen: `comment_activity.log`. Sejarah: `comment_history.json`.
 - Untuk status auto-like (Fasa 1): `python engagement_campaign.py --status`.

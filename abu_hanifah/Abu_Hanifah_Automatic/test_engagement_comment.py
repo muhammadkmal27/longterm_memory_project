@@ -55,12 +55,36 @@ class TestEngagementCommentRunner(unittest.TestCase):
             history = load_comment_history()
         return ok, comment_mock, sleep_mock, logger_mock, history
 
-    def test_pending_likes_excludes_commented_and_exhausted(self) -> None:
+    def test_pending_likes_excludes_only_commented_and_deleted_posts(self) -> None:
         likes = [_like("a", "A"), _like("b", "B"), _like("c", "C")]
         comments = [{"post_url": "https://www.threads.com/@a/post/A", "status": "komen berjaya"}]
-        attempts = {"https://www.threads.com/@b/post/B": {"count": config.COMMENT_MAX_ATTEMPTS}}
+        attempts = {
+            "https://www.threads.com/@b/post/B": {
+                "count": 1,
+                "permanent": True,
+                "status": "post telah dipadam atau tidak wujud",
+            }
+        }
         pending = pending_likes({"likes": likes}, {"comments": comments, "attempts": attempts})
         self.assertEqual([p["username"] for p in pending], ["c"])
+
+    def test_transient_failures_stay_pending_forever(self) -> None:
+        """Gagal sementara (termasuk rekod lama count>=2) tidak pernah jadi gagal kekal."""
+        likes = [_like("a", "A")]
+        attempts = {
+            "https://www.threads.com/@a/post/A": {"count": 9, "status": "ralat: Page.goto: net::ERR_CONNECTION_ABORTED"}
+        }
+        pending = pending_likes({"likes": likes}, {"comments": [], "attempts": attempts})
+        self.assertEqual([p["username"] for p in pending], ["a"])
+
+    def test_pending_puts_least_attempted_posts_first(self) -> None:
+        likes = [_like("a", "A"), _like("b", "B"), _like("c", "C")]
+        attempts = {
+            "https://www.threads.com/@a/post/A": {"count": 3, "status": "ralat: timeout"},
+            "https://www.threads.com/@b/post/B": {"count": 1, "status": "ralat: timeout"},
+        }
+        pending = pending_likes({"likes": likes}, {"comments": [], "attempts": attempts})
+        self.assertEqual([p["username"] for p in pending], ["c", "b", "a"])
 
     def test_comments_today_counts_only_done_status_today(self) -> None:
         from datetime import datetime
@@ -124,9 +148,10 @@ class TestEngagementCommentRunner(unittest.TestCase):
         self.assertEqual(history["comments"][0]["status"], "sudah dikomen")
         self.assertEqual(pending_likes({"likes": [_like("a", "A")]}, history), [])
 
-    def test_failed_comment_records_attempt_and_caps_retries(self) -> None:
+    def test_transient_failure_keeps_retrying_never_permanent(self) -> None:
+        """Gagal sementara (rangkaian / butang Post) dicuba semula tanpa henti."""
         with tempfile.TemporaryDirectory() as td:
-            comment_mock = MagicMock(return_value=(False, "ralat: timeout"))
+            comment_mock = MagicMock(return_value=(False, "ralat: Page.goto: net::ERR_CONNECTION_ABORTED"))
             likes_file = Path(td) / "engagement_history.json"
             comment_file = Path(td) / "comment_history.json"
             self._write_json(likes_file, {"likes": [_like("a", "A")]})
@@ -139,14 +164,71 @@ class TestEngagementCommentRunner(unittest.TestCase):
                 patch("engagement_comment.open_post_and_comment", comment_mock),
                 patch("builtins.print"),
             ):
-                run_once(dry_run=False, max_comments=5, respect_hours=False)
+                for _ in range(5):
+                    run_once(dry_run=False, max_comments=5, respect_hours=False)
                 history = load_comment_history()
-                # Cuba kali kedua (attempts=1 < max) masih dibenarkan
+                att = history["attempts"]["https://www.threads.com/@a/post/A"]
+                self.assertEqual(att["count"], 5)
+                self.assertFalse(att["permanent"])
+                # Masih dalam senarai — akan dicuba lagi pada pusingan seterusnya.
                 self.assertEqual(len(pending_likes({"likes": [_like("a", "A")]}, history)), 1)
-                run_once(dry_run=False, max_comments=5, respect_hours=False)
+
+    def test_deleted_post_marked_permanent_and_skipped_forever(self) -> None:
+        from commenter import POST_DELETED_STATUS
+
+        with tempfile.TemporaryDirectory() as td:
+            comment_mock = MagicMock(return_value=(False, POST_DELETED_STATUS))
+            likes_file = Path(td) / "engagement_history.json"
+            comment_file = Path(td) / "comment_history.json"
+            self._write_json(likes_file, {"likes": [_like("a", "A"), _like("b", "B")]})
+            self._write_json(comment_file, {"comments": [], "attempts": {}})
+            with (
+                patch.object(config, "ENGAGEMENT_FILE", likes_file),
+                patch.object(config, "COMMENT_HISTORY_FILE", comment_file),
+                patch("engagement_comment.logger"),
+                patch("engagement_comment.threads_context", _fake_context),
+                patch("engagement_comment.open_post_and_comment", comment_mock),
+                patch("builtins.print"),
+            ):
+                run_once(dry_run=False, max_comments=1, respect_hours=False)
                 history = load_comment_history()
-                # Selepas 2 cubaan gagal -> tidak dicuba lagi
-                self.assertEqual(len(pending_likes({"likes": [_like("a", "A")]}, history)), 0)
+            att = history["attempts"]["https://www.threads.com/@a/post/A"]
+            self.assertTrue(att["permanent"])
+            pending = pending_likes({"likes": [_like("a", "A"), _like("b", "B")]}, history)
+            self.assertEqual([p["username"] for p in pending], ["b"])
+
+    def test_open_post_and_comment_detects_deleted_post(self) -> None:
+        """Halaman post yang dialih ke profil (post dipadam) -> POST_DELETED_STATUS."""
+        from commenter import POST_DELETED_STATUS, open_post_and_comment
+
+        page = MagicMock()
+        page.url = "https://www.threads.com/@saas_house_"
+        page.inner_text.return_value = "saas_house_"
+        ctx = MagicMock()
+        ctx.new_page.return_value = page
+        ok, status = open_post_and_comment(
+            ctx, "https://www.threads.com/@saas_house_/post/DhnVIHnn4JL", "teks komen", dry_run=False
+        )
+        self.assertFalse(ok)
+        self.assertEqual(status, POST_DELETED_STATUS)
+
+    def test_post_gone_detection_markers(self) -> None:
+        from commenter import _post_page_gone
+
+        class FakePage:
+            def __init__(self, url: str, body: str = "") -> None:
+                self.url = url
+                self._body = body
+
+            def inner_text(self, _selector: str) -> str:
+                return self._body
+
+        live = FakePage("https://www.threads.com/@user/post/ABC123", "Thread | 12 views | user | Hello")
+        self.assertFalse(_post_page_gone(live, "ABC123"))
+        # URL dialih ke profil (post dipadam)
+        self.assertTrue(_post_page_gone(FakePage("https://www.threads.com/@user", "profile"), "ABC123"))
+        # Halaman "the page is gone"
+        self.assertTrue(_post_page_gone(FakePage("https://www.threads.com/@x/post/ABC123", "Not all who wander are lost, but this page is"), "ABC123"))
 
     def test_outside_active_hours_skips_all(self) -> None:
         with tempfile.TemporaryDirectory() as td:
